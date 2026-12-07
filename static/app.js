@@ -1,11 +1,18 @@
 // whosnext frontend: plain JS, hash routing.
 //   #/                        templates
 //   #/templates/{id}/events   one template's events
-//   #/events/{id}             one event: spins, then stops on the winner (public)
+//   /e/{id}                   one event: spins, then stops on the winner (public; the server
+//                             adds link-preview tags). Old #/events/{id} links still work.
 //   #/login                   sign in / create account (email + 6-digit PIN)
 
 const app = document.getElementById("app");
 let renderToken = 0; // stops an old page from drawing over a newer one
+
+// Hash routes live on "/"; from an /e/{id} page, go back there first.
+function go(hash) {
+  if (location.pathname === "/") location.hash = hash;
+  else location.href = "/" + hash;
+}
 
 // ---------- helpers ----------
 
@@ -66,15 +73,15 @@ let me = null; // { id, email } when signed in
 function renderUserArea() {
   const area = document.getElementById("user-area");
   area.innerHTML = me
-    ? `<a href="#/" class="font-medium text-ink transition hover:text-accent-dark">Templates</a>
+    ? `<a href="/#/" class="font-medium text-ink transition hover:text-accent-dark">Templates</a>
        <span class="hidden max-w-[16rem] truncate text-subtle sm:inline">${esc(me.email)}</span>
        <button data-logout class="${btn.pill}">Log out</button>`
-    : `<a href="#/login" class="${btn.pill}">Sign in</a>`;
+    : `<a href="/#/login" class="${btn.pill}">Sign in</a>`;
   area.querySelector("[data-logout]")?.addEventListener("click", async () => {
     try { await api("POST", "/auth/logout"); } catch {}
     me = null;
     renderUserArea();
-    location.hash = "#/login";
+    go("#/login");
   });
 }
 
@@ -187,7 +194,7 @@ function loginPage(mode = "signin") {
       renderUserArea();
       const back = sessionStorage.getItem("afterLogin");
       sessionStorage.removeItem("afterLogin");
-      location.hash = back && back !== "#/login" ? back : "#/";
+      go(back && back !== "#/login" ? back : "#/");
     } catch (e) {
       fail(e.message.charAt(0).toUpperCase() + e.message.slice(1) + ".");
       form.querySelectorAll("[data-pin] input").forEach((el) => { el.value = ""; el.redraw(); });
@@ -222,7 +229,7 @@ pickForm.addEventListener("submit", async (e) => {
     const label = pLabel.value.trim();
     const ev = await api("POST", `/templates/${pickTemplateId}/events`, label ? { label } : {});
     pickModal.classList.replace("flex", "hidden");
-    location.hash = `#/events/${ev.id}`;
+    location.href = `/e/${ev.id}`;
   } catch (err) {
     pickErr.textContent = err.message;
     pickErr.classList.remove("hidden");
@@ -302,7 +309,7 @@ async function templatesPage(token) {
       </div>
       <div class="mt-auto flex items-center gap-1 border-t border-ink/[0.06] pt-3.5">
         <button class="${btn.pick} mr-1.5" data-pick="${t.id}" ${t.participants.length ? "" : "disabled"}>Pick</button>
-        <a class="${btn.ghost}" href="#/templates/${t.id}/events">Events</a>
+        <a class="${btn.ghost}" href="/#/templates/${t.id}/events">Events</a>
         <button class="${btn.ghost}" data-edit="${t.id}">Edit</button>
         <button class="${btn.danger} ml-auto" data-delete="${t.id}">Delete</button>
       </div>
@@ -347,7 +354,7 @@ async function templateEventsPage(token, templateId) {
 
   const rows = events.map((ev) => `
     <div class="${eventGrid} items-center border-b border-ink/5 px-4 py-[18px] transition last:border-b-0 hover:bg-[#fdfcfa] sm:px-6">
-      <a class="min-w-0" href="#/events/${ev.id}">
+      <a class="min-w-0" href="/e/${ev.id}">
         <div class="truncate text-base font-semibold ${ev.label ? "" : "text-faint"}" title="${esc(ev.label || "")}">${esc(ev.label || "No label")}</div>
         <div class="mt-1 font-mono text-[11px] text-subtle">${esc(fmtDate(ev.randomed_at))}</div>
         <div class="mt-2 sm:hidden">${winnerChip(ev.winner)}</div>
@@ -355,14 +362,14 @@ async function templateEventsPage(token, templateId) {
       <div class="hidden min-w-0 sm:block">${winnerChip(ev.winner)}</div>
       <div class="hidden text-[15px] text-muted sm:block">${ev.participants.length}</div>
       <div class="flex justify-end gap-1 sm:w-[150px]">
-        <a class="${btn.ghost} h-9" href="#/events/${ev.id}">Show</a>
+        <a class="${btn.ghost} h-9" href="/e/${ev.id}">Show</a>
         <button class="${btn.danger} h-9" data-delete="${ev.id}">Delete</button>
       </div>
     </div>`).join("");
 
   app.innerHTML = `
     <div class="rise">
-      <a href="#/" class="${backLink}">← Templates</a>
+      <a href="/#/" class="${backLink}">← Templates</a>
       <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div class="flex flex-col gap-3">
           ${pageTitle(esc(t.name))}
@@ -415,7 +422,7 @@ async function eventPage(token, eventId) {
 
   app.innerHTML = `
     <div class="rise mx-auto max-w-[640px]">
-      ${ev.mine ? `<a href="#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)} events</a>` : ""}
+      ${ev.mine ? `<a href="/#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)} events</a>` : ""}
       <div class="card-frame result">
         <div class="card px-5 pt-9 pb-[34px] text-center sm:px-8">
           <div class="font-mono text-[11px] tracking-[0.18em] text-accent-dark uppercase [overflow-wrap:anywhere]">${esc(ev.name)}</div>
@@ -438,6 +445,7 @@ async function eventPage(token, eventId) {
 
       <div class="mt-[22px] flex flex-wrap items-center justify-center gap-1.5">
         <button class="${action}" data-replay>↻ Replay</button>
+        <button class="${action}" data-copy-link>Copy link</button>
         <a class="${action}" href="${gifUrl}" download="${esc(gifName)}">↓ GIF</a>
         <button class="${action}" data-copy-gif>Copy GIF link</button>
         ${ev.mine ? `<button class="${btn.pickLg} ml-1.5 h-[42px]" data-pick>Pick new</button>` : ""}
@@ -447,6 +455,15 @@ async function eventPage(token, eventId) {
 
   if (ev.mine) app.querySelector("[data-pick]").onclick = () => pick(ev.template_id, ev.name);
   app.querySelector("[data-replay]").onclick = () => spin(ev);
+  const copy = async (url, done) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(done);
+    } catch {
+      prompt("Copy the link:", url);
+    }
+  };
+  app.querySelector("[data-copy-link]").onclick = () => copy(`${location.origin}/e/${ev.id}`, "Link copied");
   app.querySelector("[data-copy-gif]").onclick = async () => {
     try {
       await navigator.clipboard.writeText(location.origin + gifUrl);
@@ -499,21 +516,27 @@ async function render() {
   document.body.classList.toggle("auth", hash === "#/login" && !me);
   let m;
   try {
-    if ((m = hash.match(/^#\/events\/([^/]+)$/))) return await eventPage(token, m[1]); // public
-    if (hash === "#/login") return me ? (location.hash = "#/") : loginPage();
+    // /e/{id}: a shareable event link (public)
+    if (!location.hash && (m = location.pathname.match(/^\/e\/([^/]+)\/?$/))) return await eventPage(token, m[1]);
+    // old-style #/events/{id}: show it under its shareable URL
+    if ((m = hash.match(/^#\/events\/([^/]+)$/))) {
+      history.replaceState(null, "", `/e/${m[1]}`);
+      return await eventPage(token, m[1]);
+    }
+    if (hash === "#/login") return me ? go("#/") : loginPage();
     if (!me) {
       sessionStorage.setItem("afterLogin", hash);
-      location.hash = "#/login";
+      go("#/login");
       return;
     }
     if ((m = hash.match(/^#\/templates\/([^/]+)\/events$/))) await templateEventsPage(token, m[1]);
     else await templatesPage(token);
   } catch (e) {
     if (token !== renderToken) return;
-    if (e.status === 401) { sessionStorage.setItem("afterLogin", hash); location.hash = "#/login"; return; }
+    if (e.status === 401) { sessionStorage.setItem("afterLogin", hash); go("#/login"); return; }
     app.innerHTML = `<div class="rise mx-auto max-w-md rounded-[20px] border border-bad/25 bg-white p-6 text-center">
       <p class="font-semibold text-bad">${esc(e.message)}</p>
-      <a href="#/" class="mt-3 inline-block text-sm font-semibold text-accent-dark hover:text-accent-darker">Back to templates</a></div>`;
+      <a href="/#/" class="mt-3 inline-block text-sm font-semibold text-accent-dark hover:text-accent-darker">Back to templates</a></div>`;
   }
 }
 

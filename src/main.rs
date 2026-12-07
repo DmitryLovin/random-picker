@@ -1,3 +1,4 @@
+mod card;
 mod error;
 mod model;
 mod routes;

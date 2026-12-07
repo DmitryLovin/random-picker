@@ -45,6 +45,13 @@ cargo run            # migrations run on startup; listens on BIND_ADDR (default 
 | `BIND_ADDR` | `0.0.0.0:3000` | |
 | `COOKIE_SECURE` | `false` | set `true` when served over https |
 
+## Link previews
+
+Share an event as `/e/{id}`. The server returns the app page with Open Graph / Twitter tags
+(title, "Winner: …", and `card.png` as the image), so chat apps show a preview; the frontend
+then shows the event as usual. `og:url` and `og:image` are built from the `Host` and
+`X-Forwarded-Proto` headers.
+
 ## API
 
 All endpoints are under `/api`. Everything except `/health`, `/auth/*` and `GET /events/{id}`
@@ -72,6 +79,7 @@ needs a session cookie and only sees the signed-in user's data (other users' ids
 | GET | `/api/events?template_id=&participant=&winner=` | | all events, newest first; filters optional |
 | GET | `/api/events/{id}` | | get one event, **public**; `mine: true` for the owner |
 | GET | `/api/events/{id}/spin.gif` | | **public** animated GIF of the event: spin, then the winner (480×330, loops) |
+| GET | `/api/events/{id}/card.png` | | **public** 1200×630 result card, used as the link-preview image |
 | DELETE | `/api/events/{id}` | | → 204 |
 
 Example (with a session cookie copied from the browser):

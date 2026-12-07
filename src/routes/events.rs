@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
+    card::{self, CardInput},
     error::{AppError, AppResult},
     model::{Event, EventQuery, EventRow, LABEL_MAX_CHARS, RunEvent, TemplateRow},
     session::{CurrentUser, MaybeUser},
@@ -190,20 +191,51 @@ pub async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Public: the event as an animated slot-machine GIF (spin, then the winner).
-pub async fn spin_gif(
-    State(st): State<AppState>,
-    Path(id): Path<Uuid>,
-) -> AppResult<impl IntoResponse> {
-    let row: EventRow = sqlx::query_as(concat!(
+/// One event by id, no ownership check (events are public by link).
+pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<EventRow>> {
+    Ok(sqlx::query_as(concat!(
         "SELECT ",
         cols!(),
         " FROM events e WHERE e.id = $1"
     ))
     .bind(id)
-    .fetch_optional(&st.pool)
-    .await?
-    .ok_or(AppError::NotFound("event"))?;
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Public: the result as a 1200×630 PNG, the image link previews show (og:image).
+pub async fn card_png(
+    State(pool): State<PgPool>,
+    Path(id): Path<Uuid>,
+) -> AppResult<impl IntoResponse> {
+    let row = find(&pool, id).await?.ok_or(AppError::NotFound("event"))?;
+    let png = tokio::task::spawn_blocking(move || {
+        card::render(&CardInput {
+            template: &row.name,
+            title: row.label.as_deref().unwrap_or(&row.name),
+            winner: &row.winner,
+        })
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+    .map_err(AppError::Internal)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        png,
+    ))
+}
+
+/// Public: the event as an animated spinning-reel GIF (spin, then the winner).
+pub async fn spin_gif(
+    State(st): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> AppResult<impl IntoResponse> {
+    let row = find(&st.pool, id)
+        .await?
+        .ok_or(AppError::NotFound("event"))?;
 
     // The winner is part of the key so a corrected winner gives a new GIF.
     let key = format!("{}|{}", row.id, row.winner);

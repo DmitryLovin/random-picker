@@ -8,7 +8,7 @@ use color_quant::NeuQuant;
 use gif::{DisposalMethod, Encoder, Frame, Repeat};
 use uuid::Uuid;
 
-static FONT_BYTES: &[u8] = include_bytes!("../assets/fonts/DejaVuSans-Bold.ttf");
+pub(crate) static FONT_BYTES: &[u8] = include_bytes!("../assets/fonts/DejaVuSans-Bold.ttf");
 
 pub struct SpinInput<'a> {
     pub id: Uuid,
@@ -36,7 +36,7 @@ const SPIN_FRAMES: usize = 60;
 const SPIN_DELAY_CS: u16 = 5; // 60 × 50 ms = 3 s
 const HOLD_DELAY_CS: u16 = 400; // result stays 4 s, then the GIF loops
 
-type Rgb = [u8; 3];
+pub(crate) type Rgb = [u8; 3];
 // Flat background: a gradient this light bands visibly in a 256-colour GIF.
 const BG: Rgb = [250, 248, 244]; // paper
 const ACCENT: Rgb = [232, 145, 44]; // #e8912c
@@ -49,16 +49,18 @@ const TEXT_DIM: Rgb = [168, 162, 154]; // faint
 // ---------- tiny RGB canvas ----------
 
 #[derive(Clone)]
-struct Canvas {
-    px: Vec<Rgb>,
+pub(crate) struct Canvas {
+    pub(crate) w: usize,
+    pub(crate) h: usize,
+    pub(crate) px: Vec<Rgb>,
 }
 
 #[derive(Clone, Copy)]
-struct Clip {
-    x0: i32,
-    y0: i32,
-    x1: i32,
-    y1: i32,
+pub(crate) struct Clip {
+    pub(crate) x0: i32,
+    pub(crate) y0: i32,
+    pub(crate) x1: i32,
+    pub(crate) y1: i32,
 }
 
 const FULL: Clip = Clip {
@@ -74,33 +76,64 @@ const REEL_CLIP: Clip = Clip {
     y1: (REEL_Y + REEL_H) as i32,
 };
 
-fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     let t = t.clamp(0.0, 1.0);
     [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
 }
 
 impl Canvas {
-    fn new() -> Self {
+    pub(crate) fn new(w: usize, h: usize) -> Self {
         Canvas {
-            px: vec![[0; 3]; W * H],
+            w,
+            h,
+            px: vec![[0; 3]; w * h],
         }
     }
 
-    fn rect(&mut self, x: usize, y: usize, w: usize, h: usize, c: Rgb) {
-        for yy in y..(y + h).min(H) {
-            self.px[yy * W + x..yy * W + (x + w).min(W)].fill(c);
+    /// The whole canvas as a clip rectangle.
+    pub(crate) fn full(&self) -> Clip {
+        Clip {
+            x0: 0,
+            y0: 0,
+            x1: self.w as i32,
+            y1: self.h as i32,
         }
     }
 
-    fn blend(&mut self, x: i32, y: i32, c: Rgb, a: f32, clip: Clip) {
-        if x < clip.x0 || y < clip.y0 || x >= clip.x1 || y >= clip.y1 {
+    pub(crate) fn rect(&mut self, x: usize, y: usize, w: usize, h: usize, c: Rgb) {
+        let (cw, ch) = (self.w, self.h);
+        for yy in y..(y + h).min(ch) {
+            self.px[yy * cw + x..yy * cw + (x + w).min(cw)].fill(c);
+        }
+    }
+
+    pub(crate) fn blend(&mut self, x: i32, y: i32, c: Rgb, a: f32, clip: Clip) {
+        if x < clip.x0.max(0)
+            || y < clip.y0.max(0)
+            || x >= clip.x1.min(self.w as i32)
+            || y >= clip.y1.min(self.h as i32)
+        {
             return;
         }
-        let p = &mut self.px[y as usize * W + x as usize];
+        let p = &mut self.px[y as usize * self.w + x as usize];
         *p = mix(*p, c, a);
     }
 
-    fn text_width(font: &FontRef, size: f32, s: &str, spacing: f32) -> f32 {
+    /// Anti-aliased filled circle.
+    pub(crate) fn disc(&mut self, cx: f32, cy: f32, r: f32, c: Rgb, alpha: f32) {
+        let clip = self.full();
+        for y in (cy - r - 1.0).floor() as i32..=(cy + r + 1.0).ceil() as i32 {
+            for x in (cx - r - 1.0).floor() as i32..=(cx + r + 1.0).ceil() as i32 {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                let cov = (r + 0.5 - d).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.blend(x, y, c, cov * alpha, clip);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn text_width(font: &FontRef, size: f32, s: &str, spacing: f32) -> f32 {
         let f = font.as_scaled(PxScale::from(size));
         let mut w = 0.0;
         let mut prev = None;
@@ -117,7 +150,7 @@ impl Canvas {
 
     /// Draws `s` centred on (cx, cy).
     #[allow(clippy::too_many_arguments)]
-    fn text(
+    pub(crate) fn text(
         &mut self,
         font: &FontRef,
         size: f32,
@@ -168,7 +201,14 @@ fn drawable(font: &FontRef, s: &str) -> String {
 }
 
 /// Largest font size (down to `min`) at which `s` fits, shortening it with "…" if needed.
-fn fit(font: &FontRef, s: &str, max_w: f32, size: f32, min: f32, spacing: f32) -> (String, f32) {
+pub(crate) fn fit(
+    font: &FontRef,
+    s: &str,
+    max_w: f32,
+    size: f32,
+    min: f32,
+    spacing: f32,
+) -> (String, f32) {
     let s = &drawable(font, s);
     let mut sz = size;
     while sz > min && Canvas::text_width(font, sz, s, spacing) > max_w {
@@ -250,7 +290,7 @@ struct Scene<'a> {
 
 impl Scene<'_> {
     fn background(&self) -> Canvas {
-        let mut c = Canvas::new();
+        let mut c = Canvas::new(W, H);
         c.rect(0, 0, W, H, BG);
         // accent border
         c.rect(0, 0, W, BORDER, ACCENT);

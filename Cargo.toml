@@ -1,6 +1,6 @@
 [package]
 name = "whosnext"
-version = "1.2.1"
+version = "1.3.0"
 edition = "2024"
 
 [dependencies]
@@ -21,6 +21,7 @@ gif = "0.14.2"
 ab_glyph = "0.2.32"
 color_quant = "2.0.0"
 argon2 = "0.6.0"
+png = "0.18"
 
 # Optimise dependencies even in dev builds: Argon2 and GIF encoding are far too
 # slow unoptimised. Our own crate stays quick to compile.
