@@ -1,4 +1,4 @@
-// Random Events frontend: plain JS, hash routing.
+// whosnext frontend: plain JS, hash routing.
 //   #/                        templates
 //   #/templates/{id}/events   one template's events
 //   #/events/{id}             one event: spins, then stops on the winner (public)
@@ -24,6 +24,38 @@ async function api(method, path, body) {
   return data;
 }
 
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, {
+  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+function toast(msg, kind = "error") {
+  const el = document.createElement("div");
+  el.className = `pointer-events-auto rise rounded-full px-5 py-2.5 text-sm font-medium text-white shadow-[0_14px_32px_rgba(27,26,23,0.24)] ${
+    kind === "error" ? "bg-bad" : "bg-ink"}`;
+  el.textContent = msg;
+  document.getElementById("toast").replaceChildren(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+const btn = {
+  primary: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-bold text-white shadow-[0_10px_24px_rgba(27,26,23,0.18)] transition hover:-translate-y-px hover:bg-ink-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-40",
+  pick: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-bold text-ink shadow-[0_8px_20px_rgba(232,145,44,0.28)] transition hover:-translate-y-px hover:brightness-105 active:translate-y-px disabled:pointer-events-none disabled:opacity-40 disabled:shadow-none",
+  ghost: "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-body transition hover:bg-ink/5 hover:text-ink",
+  pill: "inline-flex items-center rounded-full border border-line bg-white/60 px-4 py-2 text-sm text-body transition hover:border-accent/60 hover:text-ink",
+  danger: "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-bad transition hover:bg-bad/10",
+};
+
+const chip = (p, cls = "border border-line bg-field text-body") =>
+  `<span class="rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}">${esc(p)}</span>`;
+
+const field = "h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15";
+const label = "block text-[13px] font-medium text-muted";
+const counter = "font-mono text-[11px] text-faint";
+const backLink = "mb-3 inline-flex items-center gap-1 text-sm text-muted transition hover:text-ink";
+
 // ---------- auth (email + 6-digit PIN) ----------
 
 let me = null; // { id, email } when signed in
@@ -31,10 +63,10 @@ let me = null; // { id, email } when signed in
 function renderUserArea() {
   const area = document.getElementById("user-area");
   area.innerHTML = me
-    ? `<a href="#/" class="text-slate-300 hover:text-white">Templates</a>
-       <span class="hidden text-slate-400 sm:inline">${esc(me.email)}</span>
-       <button data-logout class="rounded-md px-2 py-1 text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800 hover:text-white">Log out</button>`
-    : `<a href="#/login" class="text-slate-300 hover:text-white">Sign in</a>`;
+    ? `<a href="#/" class="hidden text-body transition hover:text-ink sm:inline">Templates</a>
+       <span class="hidden max-w-[14rem] truncate text-faint md:inline">${esc(me.email)}</span>
+       <button data-logout class="${btn.pill}">Log out</button>`
+    : `<a href="#/login" class="${btn.pill}">Sign in</a>`;
   area.querySelector("[data-logout]")?.addEventListener("click", async () => {
     try { await api("POST", "/auth/logout"); } catch {}
     me = null;
@@ -43,8 +75,6 @@ function renderUserArea() {
   });
 }
 
-const input = "w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200";
-
 // A PIN field that looks like 6 boxes. It is one real (invisible) input on top
 // of the boxes, so typing, Backspace, paste, phone keyboards and password
 // managers all behave as with a normal field. No maxlength: it would cut a
@@ -52,26 +82,24 @@ const input = "w-full rounded-lg border border-slate-300 px-3 py-2 outline-none 
 const pinInput = (id, autocomplete) => `
   <div class="relative" data-pin>
     <div class="pointer-events-none grid grid-cols-6 gap-2" aria-hidden="true">
-      ${'<div class="pin-box flex h-12 items-center justify-center rounded-lg border border-slate-300 bg-white text-2xl leading-none text-slate-800 transition"></div>'.repeat(6)}
+      ${'<div class="pin-box flex h-[60px] items-center justify-center rounded-xl bg-field"><div class="pin-dot"></div></div>'.repeat(6)}
     </div>
     <input id="${id}" type="password" inputmode="numeric" pattern="[0-9]{6}" required
       autocomplete="${autocomplete}" spellcheck="false"
-      class="absolute inset-0 h-full w-full cursor-text opacity-0" style="font-size:16px; caret-color:transparent">
+      class="absolute inset-0 h-full w-full cursor-pointer opacity-0" style="font-size:16px; caret-color:transparent">
   </div>`;
 
 // Mirrors the input into the boxes: a dot per digit, the next box highlighted.
-function wirePin(el) {
+// onChange runs after every redraw (used for the counters).
+function wirePin(el, onChange = () => {}) {
   const boxes = el.closest("[data-pin]").querySelectorAll(".pin-box");
   const draw = () => {
     const focused = document.activeElement === el;
     boxes.forEach((box, i) => {
-      box.innerHTML = i < el.value.length ? '<span class="block h-3 w-3 rounded-full bg-slate-800"></span>' : "";
-      const active = focused && i === Math.min(el.value.length, 5);
-      box.classList.toggle("border-indigo-500", active);
-      box.classList.toggle("ring-2", active);
-      box.classList.toggle("ring-indigo-200", active);
-      box.classList.toggle("border-slate-300", !active);
+      box.toggleAttribute("data-filled", i < el.value.length);
+      box.toggleAttribute("data-active", focused && i === Math.min(el.value.length, 5));
     });
+    onChange();
   };
   const toEnd = () => el.setSelectionRange(el.value.length, el.value.length);
   el.addEventListener("input", () => { el.value = el.value.replace(/\D/g, "").slice(0, 6); toEnd(); draw(); });
@@ -83,29 +111,60 @@ function wirePin(el) {
 function loginPage(mode = "signin") {
   const signup = mode === "signup";
   app.innerHTML = `
-    <div class="mx-auto mt-6 max-w-sm">
-      <form data-auth class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200" novalidate>
-        <h1 class="text-xl font-bold">${signup ? "Create account" : "Sign in"}</h1>
-        <label class="mt-5 mb-1 block text-sm font-medium" for="a-email">Email</label>
-        <input id="a-email" type="email" required autocomplete="email" class="${input}" placeholder="you@example.com">
-        <label class="mt-4 mb-1 block text-sm font-medium" for="a-pin">${signup ? "Choose a 6-digit PIN" : "PIN"}</label>
-        ${pinInput("a-pin", signup ? "new-password" : "current-password")}
-        ${signup ? `<label class="mt-4 mb-1 block text-sm font-medium" for="a-pin2">Repeat PIN</label>${pinInput("a-pin2", "new-password")}` : ""}
-        <p data-err class="mt-4 hidden text-sm text-red-600"></p>
-        <button class="${btn.primary} mt-5 w-full justify-center py-2.5">${signup ? "Create account" : "Sign in"}</button>
-        <p class="mt-5 text-center text-sm text-slate-500">
-          ${signup ? "Already have an account?" : "New here?"}
-          <a href="#" data-switch class="font-semibold text-indigo-600 hover:underline">${signup ? "Sign in" : "Create an account"}</a>
-        </p>
-      </form>
+    <div class="rise mx-auto mt-6 max-w-[460px] sm:mt-10">
+      <div class="card-frame">
+        <form data-auth class="card px-6 pt-10 pb-8 sm:px-9" novalidate>
+          <h1 class="mb-[30px] text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em]">${signup ? "Create account" : "Sign in"}</h1>
+
+          <label class="${label} mb-2" for="a-email">Email</label>
+          <input id="a-email" type="email" required autocomplete="email" class="${field}" placeholder="you@example.com">
+
+          <div class="mt-[26px] mb-2 flex items-baseline justify-between">
+            <label class="${label}" for="a-pin">${signup ? "Choose a 6-digit PIN" : "PIN"}</label>
+            <span data-count1 class="${counter}">0/6</span>
+          </div>
+          ${pinInput("a-pin", signup ? "new-password" : "current-password")}
+
+          ${signup ? `
+          <div class="mt-[22px] mb-2 flex items-baseline justify-between">
+            <label class="${label}" for="a-pin2">Repeat PIN</label>
+            <span data-count2 class="${counter}">0/6</span>
+          </div>
+          ${pinInput("a-pin2", "new-password")}` : ""}
+
+          <p data-err class="mt-5 hidden text-sm text-bad"></p>
+          <button class="mt-[30px] h-14 w-full cursor-pointer rounded-[14px] bg-ink text-base font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_24px_rgba(27,26,23,0.18)] transition hover:-translate-y-px hover:bg-ink-2 hover:shadow-[0_14px_32px_rgba(27,26,23,0.24)] active:translate-y-px disabled:opacity-60">${signup ? "Create account" : "Sign in"}</button>
+
+          <div class="mt-[26px] mb-[18px] flex items-center gap-3">
+            <div class="h-px flex-1 bg-ink/10"></div><div class="diamond"></div><div class="h-px flex-1 bg-ink/10"></div>
+          </div>
+          <p class="text-center text-sm text-muted">
+            ${signup ? "Already have an account?" : "New here?"}
+            <a href="#" data-switch class="font-semibold text-accent-dark transition hover:text-accent-darker">${signup ? "Sign in" : "Create an account"}</a>
+          </p>
+        </form>
+      </div>
     </div>`;
   const form = app.querySelector("[data-auth]");
   const err = form.querySelector("[data-err]");
   const fail = (msg) => { err.textContent = msg; err.classList.remove("hidden"); };
   form.querySelector("[data-switch]").onclick = (e) => { e.preventDefault(); loginPage(signup ? "signin" : "signup"); };
-  form.querySelectorAll("[data-pin] input").forEach(wirePin);
-  // the first PIN box jumps to the repeat field once full
+
   const pin1 = document.getElementById("a-pin"), pin2 = document.getElementById("a-pin2");
+  const count1 = form.querySelector("[data-count1]"), count2 = form.querySelector("[data-count2]");
+  // "n/6" while typing; the repeat field shows ✓ match / ✕ no match once full
+  const updateCounts = () => {
+    count1.textContent = `${pin1.value.length}/6`;
+    if (!pin2) return;
+    const done = pin2.value.length === 6, match = done && pin1.value === pin2.value;
+    count2.textContent = done ? (match ? "✓ match" : "✕ no match") : `${pin2.value.length}/6`;
+    count2.classList.toggle("text-faint", !done);
+    count2.classList.toggle("text-ok", match);
+    count2.classList.toggle("text-bad", done && !match);
+  };
+  wirePin(pin1, updateCounts);
+  if (pin2) wirePin(pin2, updateCounts);
+  // the first PIN jumps to the repeat field once full
   if (pin2) pin1.addEventListener("input", () => { if (pin1.value.length === 6 && !pin2.value) pin2.focus(); });
   document.getElementById("a-email").focus();
 
@@ -113,14 +172,15 @@ function loginPage(mode = "signin") {
     e.preventDefault();
     err.classList.add("hidden");
     const email = document.getElementById("a-email").value.trim();
-    const pin = document.getElementById("a-pin").value;
+    const pin = pin1.value;
     if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Enter a valid email address.");
     if (!/^\d{6}$/.test(pin)) return fail("The PIN is 6 digits.");
-    if (signup && pin !== document.getElementById("a-pin2").value) return fail("The PINs don't match.");
+    if (signup && pin !== pin2.value) return fail("The PINs don't match.");
     const button = form.querySelector("button");
     button.disabled = true;
     try {
       me = await api("POST", signup ? "/auth/register" : "/auth/login", { email, pin });
+      button.textContent = "You’re in";
       renderUserArea();
       const back = sessionStorage.getItem("afterLogin");
       sessionStorage.removeItem("afterLogin");
@@ -128,38 +188,12 @@ function loginPage(mode = "signin") {
     } catch (e) {
       fail(e.message.charAt(0).toUpperCase() + e.message.slice(1) + ".");
       form.querySelectorAll("[data-pin] input").forEach((el) => { el.value = ""; el.redraw(); });
-      document.getElementById("a-pin").focus();
+      pin1.focus();
     } finally {
       button.disabled = false;
     }
   };
 }
-
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, {
-  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
-});
-
-function toast(msg, kind = "error") {
-  const el = document.createElement("div");
-  el.className = `pointer-events-auto rounded-lg px-4 py-2 text-sm font-medium shadow-lg ${
-    kind === "error" ? "bg-red-600 text-white" : "bg-slate-900 text-white"}`;
-  el.textContent = msg;
-  document.getElementById("toast").replaceChildren(el);
-  setTimeout(() => el.remove(), 3500);
-}
-
-const btn = {
-  primary: "inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50",
-  pick: "inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50",
-  ghost: "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-200",
-  danger: "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50",
-};
-
-const chip = (p, cls = "bg-slate-100 text-slate-700") =>
-  `<span class="rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}">${esc(p)}</span>`;
 
 // Pick: asks for an optional label, runs the template, opens the new event (which then spins).
 const pickModal = document.getElementById("pick-modal");
@@ -170,7 +204,7 @@ let pickTemplateId = null;
 
 function pick(templateId, templateName) {
   pickTemplateId = templateId;
-  document.getElementById("pick-template").textContent = `Template: ${templateName}`;
+  document.getElementById("pick-template").textContent = templateName;
   pLabel.value = "";
   pickErr.classList.add("hidden");
   pickModal.classList.replace("hidden", "flex");
@@ -249,22 +283,25 @@ form.addEventListener("submit", async (e) => {
 
 // ---------- pages ----------
 
+const pageTitle = (text) =>
+  `<h1 class="text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">${text}</h1>`;
+
 async function templatesPage(token) {
   const templates = await api("GET", "/templates");
   if (token !== renderToken) return;
 
   const cards = templates.map((t) => `
-    <div class="flex flex-col rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-      <div class="mb-3 flex items-start justify-between gap-3">
-        <h3 class="text-lg font-semibold">${esc(t.name)}</h3>
-        <span class="shrink-0 text-xs text-slate-400">${t.participants.length} participant${t.participants.length === 1 ? "" : "s"}</span>
+    <div class="soft-card flex flex-col rounded-[20px] border border-line bg-white p-6">
+      <div class="mb-4 flex items-start justify-between gap-3">
+        <h3 class="text-xl font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">${esc(t.name)}</h3>
+        <span class="${counter} mt-1.5 shrink-0">${t.participants.length} ${t.participants.length === 1 ? "person" : "people"}</span>
       </div>
-      <div class="mb-5 flex flex-wrap gap-1.5">
-        ${t.participants.map((p) => chip(p)).join("") || '<span class="text-sm text-slate-400">No participants yet</span>'}
+      <div class="mb-6 flex flex-wrap gap-1.5">
+        ${t.participants.map((p) => chip(p)).join("") || '<span class="text-sm text-faint">No participants yet</span>'}
       </div>
       <div class="mt-auto flex flex-wrap items-center gap-1">
-        <button class="${btn.pick}" data-pick="${t.id}" ${t.participants.length ? "" : "disabled"}>🎰 Pick</button>
-        <a class="${btn.ghost}" href="#/templates/${t.id}/events">Events</a>
+        <button class="${btn.pick}" data-pick="${t.id}" ${t.participants.length ? "" : "disabled"}>Pick</button>
+        <a class="${btn.ghost}" href="#/templates/${t.id}/events">History</a>
         <span class="flex-1"></span>
         <button class="${btn.ghost}" data-edit="${t.id}">Edit</button>
         <button class="${btn.danger}" data-delete="${t.id}">Delete</button>
@@ -272,15 +309,21 @@ async function templatesPage(token) {
     </div>`).join("");
 
   app.innerHTML = `
-    <div class="mb-6 flex items-center justify-between">
-      <h1 class="text-2xl font-bold">Templates</h1>
-      <button class="${btn.primary}" data-new>+ New template</button>
-    </div>
-    ${templates.length
-      ? `<div class="grid gap-4 sm:grid-cols-2">${cards}</div>`
-      : `<div class="rounded-xl border-2 border-dashed border-slate-300 p-12 text-center text-slate-500">
-           No templates yet. <button class="font-semibold text-indigo-600 hover:underline" data-new>Create the first one</button>
-         </div>`}`;
+    <div class="rise">
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          ${pageTitle("Templates")}
+          <p class="mt-2 text-muted">Lists of people to pick from.</p>
+        </div>
+        <button class="${btn.primary}" data-new>+ New template</button>
+      </div>
+      ${templates.length
+        ? `<div class="grid gap-4 sm:grid-cols-2">${cards}</div>`
+        : `<div class="rounded-[20px] border-2 border-dashed border-ink/15 bg-white/50 p-14 text-center text-muted">
+             <div class="diamond mx-auto mb-4"></div>
+             No templates yet. <button class="font-semibold text-accent-dark transition hover:text-accent-darker" data-new>Create the first one</button>
+           </div>`}
+    </div>`;
 
   const byId = Object.fromEntries(templates.map((t) => [t.id, t]));
   app.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => openModal());
@@ -302,41 +345,43 @@ async function templateEventsPage(token, templateId) {
   if (token !== renderToken) return;
 
   const rows = events.map((ev) => `
-    <tr class="border-t border-slate-100 hover:bg-slate-50">
-      <td class="px-4 py-3 text-sm">
-        <a class="hover:underline" href="#/events/${ev.id}">${ev.label ? `<span class="block max-w-[14rem] truncate font-medium text-slate-800 sm:max-w-sm" title="${esc(ev.label)}">${esc(ev.label)}</span>` : '<span class="text-slate-400">No label</span>'}</a>
-        <div class="text-xs text-slate-500">${esc(fmtDate(ev.randomed_at))}</div>
+    <tr class="border-t border-ink/[0.06] transition hover:bg-paper">
+      <td class="px-5 py-3.5 text-sm">
+        <a class="transition hover:text-accent-dark" href="#/events/${ev.id}">${ev.label ? `<span class="block max-w-[14rem] truncate font-semibold sm:max-w-sm" title="${esc(ev.label)}">${esc(ev.label)}</span>` : '<span class="text-faint">No label</span>'}</a>
+        <div class="mt-0.5 font-mono text-[11px] text-faint">${esc(fmtDate(ev.randomed_at))}</div>
       </td>
-      <td class="px-4 py-3">${chip("🏆 " + ev.winner, "bg-amber-100 text-amber-900")}</td>
-      <td class="hidden px-4 py-3 text-sm text-slate-500 sm:table-cell">${ev.participants.length}</td>
-      <td class="px-4 py-3 text-right whitespace-nowrap">
+      <td class="px-5 py-3.5">${chip(ev.winner, "bg-accent/15 font-semibold text-accent-darker")}</td>
+      <td class="hidden px-5 py-3.5 font-mono text-xs text-faint sm:table-cell">${ev.participants.length}</td>
+      <td class="px-5 py-3.5 text-right whitespace-nowrap">
         <a class="${btn.ghost}" href="#/events/${ev.id}">Show</a>
         <button class="${btn.danger}" data-delete="${ev.id}">Delete</button>
       </td>
     </tr>`).join("");
 
   app.innerHTML = `
-    <a href="#/" class="mb-2 inline-block text-sm text-slate-500 hover:text-slate-800">← Templates</a>
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold">${esc(t.name)}</h1>
-        <div class="mt-2 flex flex-wrap gap-1.5">${t.participants.map((p) => chip(p)).join("")}</div>
+    <div class="rise">
+      <a href="#/" class="${backLink}">← Templates</a>
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          ${pageTitle(esc(t.name))}
+          <div class="mt-3 flex flex-wrap gap-1.5">${t.participants.map((p) => chip(p)).join("")}</div>
+        </div>
+        <div class="flex gap-2">
+          <button class="${btn.ghost}" data-edit>Edit template</button>
+          <button class="${btn.pick}" data-pick ${t.participants.length ? "" : "disabled"}>Pick new</button>
+        </div>
       </div>
-      <div class="flex gap-2">
-        <button class="${btn.ghost}" data-edit>Edit template</button>
-        <button class="${btn.pick}" data-pick ${t.participants.length ? "" : "disabled"}>🎰 Pick new</button>
+      <div class="soft-card overflow-hidden rounded-[20px] border border-line bg-white">
+        ${events.length ? `
+          <table class="w-full text-left">
+            <thead class="font-mono text-[11px] tracking-wider text-faint uppercase">
+              <tr><th class="px-5 py-3 font-medium">Event</th><th class="px-5 py-3 font-medium">Winner</th>
+                  <th class="hidden px-5 py-3 font-medium sm:table-cell">People</th><th></th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>`
+        : `<p class="p-12 text-center text-muted">No events yet. Press <b class="text-ink">Pick new</b> to run the first one.</p>`}
       </div>
-    </div>
-    <div class="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-      ${events.length ? `
-        <table class="w-full text-left">
-          <thead class="bg-slate-50 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-            <tr><th class="px-4 py-2">Event</th><th class="px-4 py-2">Winner</th>
-                <th class="hidden px-4 py-2 sm:table-cell">Participants</th><th></th></tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>`
-      : `<p class="p-10 text-center text-slate-500">No events yet. Press <b>Pick new</b> to run the first one.</p>`}
     </div>`;
 
   app.querySelector("[data-pick]").onclick = () => pick(t.id, t.name);
@@ -367,26 +412,31 @@ async function eventPage(token, eventId) {
   const gifName = ((ev.label || ev.name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "event") + ".gif";
 
   app.innerHTML = `
-    ${ev.mine ? `<a href="#/templates/${ev.template_id}/events" class="mb-2 inline-block text-sm text-slate-500 hover:text-slate-800">← ${esc(ev.name)} events</a>` : ""}
-    <div class="mx-auto max-w-xl rounded-2xl bg-gradient-to-b from-rose-950 to-red-900 p-6 shadow-2xl ring-4 ring-amber-500">
-      <div class="mb-4 text-center">
-        <div class="text-2xl font-black tracking-widest text-amber-400 [overflow-wrap:anywhere]">7 7 7 &nbsp;${esc(ev.label || ev.name)}&nbsp; 7 7 7</div>
-        ${ev.label ? `<div class="mt-1 text-sm font-medium text-amber-200/70">${esc(ev.name)}</div>` : ""}
+    <div class="rise mx-auto max-w-xl">
+      ${ev.mine ? `<a href="#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)}</a>` : ""}
+      <div class="card-frame">
+        <div class="card px-6 pt-8 pb-7 sm:px-9">
+          <div class="mb-6 text-center">
+            <div class="font-mono text-[11px] tracking-[.25em] text-accent-dark uppercase">who's next</div>
+            <h1 class="mt-2 text-[30px] leading-[1.1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">${esc(ev.label || ev.name)}</h1>
+            ${ev.label ? `<div class="mt-1 text-sm text-muted">${esc(ev.name)}</div>` : ""}
+          </div>
+          <div class="relative overflow-hidden rounded-2xl border border-line bg-field" style="height:${ROW * 3}px">
+            <div id="strip" class="reel-strip"></div>
+            <div class="pointer-events-none absolute inset-x-0 border-y-2 border-accent bg-accent/[0.06]" style="top:${ROW}px;height:${ROW}px"></div>
+            <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-field via-transparent to-field"></div>
+          </div>
+          <div id="result" class="mt-6 flex h-20 items-center justify-center text-lg font-medium text-muted">spinning…</div>
+        </div>
       </div>
-      <div class="relative overflow-hidden rounded-lg bg-amber-50 ring-4 ring-amber-500" style="height:${ROW * 3}px">
-        <div id="strip" class="reel-strip"></div>
-        <div class="pointer-events-none absolute inset-x-0 border-y-2 border-red-500" style="top:${ROW}px;height:${ROW}px"></div>
-        <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/40"></div>
+      <div class="mt-6 flex flex-wrap justify-center gap-2">
+        <button class="${btn.ghost}" data-replay>↻ Replay</button>
+        <a class="${btn.ghost}" href="${gifUrl}" download="${esc(gifName)}">⬇ GIF</a>
+        <button class="${btn.ghost}" data-copy-gif>Copy GIF link</button>
+        ${ev.mine ? `<button class="${btn.pick}" data-pick>Pick new</button>` : ""}
       </div>
-      <div id="result" class="mt-5 flex h-16 items-center justify-center text-lg font-semibold text-amber-200">spinning…</div>
-    </div>
-    <div class="mt-6 flex justify-center gap-2">
-      <button class="${btn.ghost}" data-replay>↻ Replay</button>
-      <a class="${btn.ghost}" href="${gifUrl}" download="${esc(gifName)}">⬇ GIF</a>
-      <button class="${btn.ghost}" data-copy-gif>🔗 Copy GIF link</button>
-      ${ev.mine ? `<button class="${btn.pick}" data-pick>🎰 Pick new</button>` : ""}
-    </div>
-    <p class="mt-4 text-center text-sm text-slate-500">Randomed at ${esc(fmtDate(ev.randomed_at))}</p>`;
+      <p class="mt-4 text-center font-mono text-[11px] text-faint">${esc(fmtDate(ev.randomed_at))}</p>
+    </div>`;
 
   if (ev.mine) app.querySelector("[data-pick]").onclick = () => pick(ev.template_id, ev.name);
   app.querySelector("[data-replay]").onclick = () => spin(ev);
@@ -421,8 +471,8 @@ function spin(ev) {
   strip.style.transition = "none";
   strip.style.transform = "translateY(0)";
   strip.innerHTML = items.map((p, i) => `
-    <div class="flex items-center justify-center px-4 text-center text-2xl font-bold ${
-      i === winnerIdx ? "winner" : ""} text-slate-800" style="height:${ROW}px">${esc(p)}</div>`).join("");
+    <div class="flex items-center justify-center px-4 text-center text-2xl font-bold tracking-[-0.02em] transition-colors duration-500 ${
+      i === winnerIdx ? "winner" : ""} text-ink" style="height:${ROW}px">${esc(p)}</div>`).join("");
   result.innerHTML = '<span class="animate-pulse">spinning…</span>';
   strip.offsetHeight; // force layout so the transition starts from 0
 
@@ -432,12 +482,12 @@ function spin(ev) {
   setTimeout(() => {
     if (id !== spinId || !strip.isConnected) return;
     strip.querySelectorAll("div").forEach((d) => {
-      if (!d.classList.contains("winner")) d.classList.replace("text-slate-800", "text-slate-400");
+      if (!d.classList.contains("winner")) d.classList.replace("text-ink", "text-faint");
     });
-    strip.querySelector(".winner").classList.replace("text-slate-800", "text-red-600");
+    strip.querySelector(".winner").classList.replace("text-ink", "text-accent-dark");
     result.innerHTML = `<div class="pop text-center">
-      <div class="text-xs font-bold tracking-[.3em] text-amber-400 uppercase">Winner</div>
-      <div class="text-3xl font-black text-white">🏆 ${esc(ev.winner)}</div></div>`;
+      <div class="font-mono text-[11px] tracking-[.3em] text-accent-dark uppercase">Winner</div>
+      <div class="mt-1 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink [overflow-wrap:anywhere]">${esc(ev.winner)}</div></div>`;
   }, SPIN_MS + 100);
 }
 
@@ -460,9 +510,9 @@ async function render() {
   } catch (e) {
     if (token !== renderToken) return;
     if (e.status === 401) { sessionStorage.setItem("afterLogin", hash); location.hash = "#/login"; return; }
-    app.innerHTML = `<div class="rounded-xl bg-red-50 p-6 text-red-700 ring-1 ring-red-200">
-      <p class="font-semibold">${esc(e.message)}</p>
-      <a href="#/" class="mt-2 inline-block text-sm underline">Back to templates</a></div>`;
+    app.innerHTML = `<div class="rise mx-auto max-w-md rounded-[20px] border border-bad/25 bg-white p-6 text-center">
+      <p class="font-semibold text-bad">${esc(e.message)}</p>
+      <a href="#/" class="mt-3 inline-block text-sm font-semibold text-accent-dark hover:text-accent-darker">Back to templates</a></div>`;
   }
 }
 

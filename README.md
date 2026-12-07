@@ -1,6 +1,9 @@
-# random_events
+# whosnext
 
-Small axum + Postgres service for random draws.
+Small axum + Postgres service for random draws: pick who's next from a list of people.
+
+The frontend, the GIF font and the web fonts are compiled into the binary. Fonts: DejaVu Sans
+(`assets/fonts`), Bricolage Grotesque and JetBrains Mono (`assets/fonts/web`, SIL Open Font License).
 
 - **Template**: `id`, `name`, `participants` (a set of strings, stored sorted, no duplicates), `created_at`. Editable.
 - **Event**: one run of a template: `id`, `template_id`, `name`, `label`, `randomed_at`, `participants`, `winner`.
@@ -31,8 +34,8 @@ Deleting a template also deletes its events.
 ## Run
 
 ```sh
-createdb random_events
-export DATABASE_URL=postgres://postgres:postgres@localhost:5432/random_events
+createdb whosnext
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/whosnext
 cargo run            # migrations run on startup; listens on BIND_ADDR (default 0.0.0.0:3000)
 ```
 

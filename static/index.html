@@ -3,59 +3,145 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Random Events</title>
+  <title>whosnext</title>
+  <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Bricolage Grotesque", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --color-ink: #1b1a17;
+      --color-ink-2: #2a2823;
+      --color-body: #4a4740;
+      --color-muted: #6b665d;
+      --color-faint: #a8a29a;
+      --color-paper: #faf8f4;
+      --color-field: #fbfaf7;
+      --color-line: rgb(27 26 23 / 0.12);
+      --color-accent: #e8912c;
+      --color-accent-dark: #b5651d;
+      --color-accent-darker: #8a4a10;
+      --color-ok: #2f8f5b;
+      --color-bad: #c2412d;
+    }
+  </style>
   <style>
+    /* Fonts are served by the app itself (SIL Open Font License, see assets/fonts/web). */
+    @font-face {
+      font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 800; font-display: swap;
+      src: url(/fonts/bricolage-latin-ext.woff2) format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 800; font-display: swap;
+      src: url(/fonts/bricolage-latin.woff2) format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap;
+      src: url(/fonts/jetbrains-mono-latin.woff2) format("woff2");
+    }
+
+    body {
+      isolation: isolate;
+      background:
+        radial-gradient(1100px 560px at 50% -10%, rgba(245, 170, 70, 0.16), transparent 60%),
+        radial-gradient(900px 500px at 50% 115%, rgba(120, 110, 255, 0.08), transparent 60%),
+        #faf8f4;
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* faint dot grid, fading out towards the edges */
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image: radial-gradient(rgba(27, 26, 23, 0.07) 1px, transparent 1px);
+      background-size: 22px 22px;
+      mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
+    }
+    input::placeholder, textarea::placeholder { color: #a8a29a; }
+
+    /* card with a thin gradient border */
+    .card-frame {
+      border-radius: 22px; padding: 1px;
+      background: linear-gradient(160deg, rgba(232, 145, 44, 0.45), rgba(27, 26, 23, 0.06) 35%, rgba(27, 26, 23, 0.05) 70%, rgba(120, 110, 255, 0.25));
+    }
+    .card-frame > .card {
+      border-radius: 21px; background: #fff;
+      box-shadow: 0 30px 70px rgba(80, 60, 30, 0.10), 0 2px 6px rgba(80, 60, 30, 0.05);
+    }
+    .soft-card { box-shadow: 0 12px 30px rgba(80, 60, 30, 0.06), 0 1px 3px rgba(80, 60, 30, 0.05); }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+    .rise { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+
+    /* PIN boxes: an orange dot pops in per digit, the next box gets a ring */
+    .pin-box {
+      border: 1px solid rgba(27, 26, 23, 0.1);
+      box-shadow: inset 0 1px 2px rgba(27, 26, 23, 0.05);
+      transition: all .18s;
+    }
+    .pin-box[data-filled] { border-color: rgba(232, 145, 44, 0.4); }
+    .pin-box[data-active] { border-color: #e8912c; box-shadow: 0 0 0 4px rgba(232, 145, 44, 0.15); }
+    .pin-dot {
+      width: 12px; height: 12px; border-radius: 50%; background: #e8912c;
+      transform: scale(0); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1);
+    }
+    .pin-box[data-filled] .pin-dot { transform: scale(1); }
+
+    .diamond { width: 6px; height: 6px; transform: rotate(45deg); background: #e8912c; opacity: .7; }
+
     .reel-strip { will-change: transform; }
     @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.08) } 100% { transform: scale(1); opacity: 1 } }
     .pop { animation: pop .45s ease-out both; }
   </style>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-800 antialiased">
-  <header class="bg-slate-900 text-white">
-    <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-      <a href="#/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
-        <span class="rounded bg-amber-400 px-1.5 py-0.5 text-sm font-black text-slate-900">777</span>
-        Random Events
-      </a>
-      <div id="user-area" class="flex items-center gap-4 text-sm"></div>
-    </div>
+<body class="min-h-screen font-sans text-ink">
+  <header class="relative mx-auto flex w-full max-w-[1100px] items-center justify-between px-5 py-[22px] sm:px-7">
+    <a href="#/" class="flex items-center gap-2">
+      <span class="h-2.5 w-2.5 rounded-full bg-accent shadow-[0_0_0_4px_rgba(232,145,44,0.18)]"></span>
+      <span class="text-[21px] font-extrabold tracking-[-0.035em]">whosnext</span>
+    </a>
+    <div id="user-area" class="flex items-center gap-3 text-sm"></div>
   </header>
 
-  <main id="app" class="mx-auto max-w-5xl px-4 py-8"></main>
+  <main id="app" class="relative mx-auto w-full max-w-[1100px] px-5 pt-6 pb-20 sm:px-7"></main>
 
   <!-- Toast -->
-  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center"></div>
+  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4"></div>
 
   <!-- Template create/edit modal -->
-  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4">
-    <form id="modal-form" class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-      <h2 id="modal-title" class="mb-4 text-lg font-semibold">New template</h2>
-      <label class="mb-1 block text-sm font-medium" for="f-name">Name</label>
-      <input id="f-name" required class="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" placeholder="Friday spin">
-      <label class="mb-1 block text-sm font-medium" for="f-participants">Participants <span class="font-normal text-slate-500">(one per line)</span></label>
-      <textarea id="f-participants" rows="7" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
-      <p id="modal-error" class="mt-3 hidden text-sm text-red-600"></p>
-      <div class="mt-6 flex justify-end gap-2">
-        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
-        <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">Save</button>
-      </div>
-    </form>
+  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/40 p-4 backdrop-blur-sm">
+    <div class="card-frame rise w-full max-w-md">
+      <form id="modal-form" class="card p-7 sm:p-8">
+        <h2 id="modal-title" class="mb-6 text-2xl font-extrabold tracking-[-0.03em]">New template</h2>
+        <label class="mb-2 block text-[13px] font-medium text-muted" for="f-name">Name</label>
+        <input id="f-name" required class="mb-5 h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="Friday spin">
+        <label class="mb-2 block text-[13px] font-medium text-muted" for="f-participants">Participants <span class="text-faint">(one per line)</span></label>
+        <textarea id="f-participants" rows="7" class="w-full rounded-xl border border-line bg-field px-4 py-3 font-mono text-sm text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
+        <p id="modal-error" class="mt-3 hidden text-sm text-bad"></p>
+        <div class="mt-7 flex justify-end gap-2">
+          <button type="button" data-close class="h-11 rounded-xl px-4 text-sm font-medium text-muted transition hover:bg-ink/5 hover:text-ink">Cancel</button>
+          <button type="submit" class="h-11 rounded-xl bg-ink px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(27,26,23,0.18)] transition hover:-translate-y-px hover:bg-ink-2 disabled:opacity-50">Save</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Pick modal: optional label, then run -->
-  <div id="pick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4">
-    <form id="pick-form" class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-      <h2 class="mb-1 text-lg font-semibold">🎰 Pick a winner</h2>
-      <p id="pick-template" class="mb-4 text-sm text-slate-500"></p>
-      <label class="mb-1 block text-sm font-medium" for="p-label">Label <span class="font-normal text-slate-500">(optional)</span></label>
-      <input id="p-label" maxlength="200" autocomplete="off" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200" placeholder="e.g. Who brings cake on Friday">
-      <p id="pick-error" class="mt-3 hidden text-sm text-red-600"></p>
-      <div class="mt-6 flex justify-end gap-2">
-        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
-        <button type="submit" class="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50">Spin</button>
-      </div>
-    </form>
+  <div id="pick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/40 p-4 backdrop-blur-sm">
+    <div class="card-frame rise w-full max-w-md">
+      <form id="pick-form" class="card p-7 sm:p-8">
+        <h2 class="text-2xl font-extrabold tracking-[-0.03em]">Who's next?</h2>
+        <p id="pick-template" class="mt-1 mb-6 text-sm text-muted"></p>
+        <label class="mb-2 block text-[13px] font-medium text-muted" for="p-label">Label <span class="text-faint">(optional)</span></label>
+        <input id="p-label" maxlength="200" autocomplete="off" class="h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="e.g. Who brings cake on Friday">
+        <p id="pick-error" class="mt-3 hidden text-sm text-bad"></p>
+        <div class="mt-7 flex justify-end gap-2">
+          <button type="button" data-close class="h-11 rounded-xl px-4 text-sm font-medium text-muted transition hover:bg-ink/5 hover:text-ink">Cancel</button>
+          <button type="submit" class="h-11 rounded-xl bg-accent px-5 text-sm font-bold text-ink shadow-[0_10px_24px_rgba(232,145,44,0.28)] transition hover:-translate-y-px hover:brightness-105 disabled:opacity-50">Spin</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="/app.js"></script>

@@ -11,7 +11,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BIN: random_events
+  BIN: whosnext
 
 jobs:
   check:
@@ -42,7 +42,7 @@ jobs:
         id: pkg
         run: |
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          NAME="random-picker-${VERSION}-x86_64-linux"
+          NAME="whosnext-${VERSION}-x86_64-linux"
           mkdir -p dist
           tar -czf "dist/${NAME}.tar.gz" -C target/release "$BIN"
           (cd dist && sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256")

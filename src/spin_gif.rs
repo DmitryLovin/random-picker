@@ -1,4 +1,4 @@
-//! Renders an event as an animated slot-machine GIF, styled like the event page.
+//! Renders an event as an animated spinning-reel GIF, styled like the event page.
 //!
 //! The animation is deterministic: the reel order is seeded from the event id,
 //! so the same event always gives the same GIF.
@@ -30,24 +30,21 @@ const REEL_Y: usize = 82;
 const REEL_W: usize = W - 2 * REEL_X;
 const ROW_H: usize = 56;
 const REEL_H: usize = ROW_H * 3;
-const FRAME_PAD: usize = 4; // amber frame around the reel
+const FRAME_PAD: usize = 2; // accent frame around the reel
 
 const SPIN_FRAMES: usize = 60;
 const SPIN_DELAY_CS: u16 = 5; // 60 × 50 ms = 3 s
 const HOLD_DELAY_CS: u16 = 400; // result stays 4 s, then the GIF loops
 
 type Rgb = [u8; 3];
-const BG_TOP: Rgb = [76, 5, 25]; // rose-950
-const BG_BOTTOM: Rgb = [127, 29, 29]; // red-900
-const AMBER: Rgb = [251, 191, 36]; // amber-400
-const AMBER_FRAME: Rgb = [245, 158, 11]; // amber-500
-const AMBER_SOFT: Rgb = [226, 178, 120];
-const REEL_BG: Rgb = [255, 251, 235]; // amber-50
-const TEXT: Rgb = [30, 41, 59]; // slate-800
-const TEXT_DIM: Rgb = [148, 163, 184]; // slate-400
-const WIN_RED: Rgb = [220, 38, 38]; // red-600
-const PAYLINE: Rgb = [239, 68, 68]; // red-500
-const WHITE: Rgb = [255, 255, 255];
+// Flat background: a gradient this light bands visibly in a 256-colour GIF.
+const BG: Rgb = [250, 248, 244]; // paper
+const ACCENT: Rgb = [232, 145, 44]; // #e8912c
+const ACCENT_DARK: Rgb = [181, 101, 29]; // #b5651d
+const INK: Rgb = [27, 26, 23]; // #1b1a17
+const MUTED: Rgb = [107, 102, 93]; // #6b665d
+const REEL_BG: Rgb = [251, 250, 247]; // field
+const TEXT_DIM: Rgb = [168, 162, 154]; // faint
 
 // ---------- tiny RGB canvas ----------
 
@@ -254,32 +251,23 @@ struct Scene<'a> {
 impl Scene<'_> {
     fn background(&self) -> Canvas {
         let mut c = Canvas::new();
-        for y in 0..H {
-            c.rect(0, y, W, 1, mix(BG_TOP, BG_BOTTOM, y as f32 / H as f32));
-        }
-        // amber border
-        c.rect(0, 0, W, BORDER, AMBER_FRAME);
-        c.rect(0, H - BORDER, W, BORDER, AMBER_FRAME);
-        c.rect(0, 0, BORDER, H, AMBER_FRAME);
-        c.rect(W - BORDER, 0, BORDER, H, AMBER_FRAME);
+        c.rect(0, 0, W, H, BG);
+        // accent border
+        c.rect(0, 0, W, BORDER, ACCENT);
+        c.rect(0, H - BORDER, W, BORDER, ACCENT);
+        c.rect(0, 0, BORDER, H, ACCENT);
+        c.rect(W - BORDER, 0, BORDER, H, ACCENT);
 
         let max_w = (W - 2 * REEL_X) as f32;
-        let (title, size) = fit(
-            &self.font,
-            &format!("7 7 7  {}  7 7 7", self.input.title),
-            max_w,
-            24.0,
-            14.0,
-            1.5,
-        );
+        let (title, size) = fit(&self.font, self.input.title, max_w, 24.0, 14.0, 0.0);
         c.text(
             &self.font,
             size,
             &title,
             W as f32 / 2.0,
             38.0,
-            AMBER,
-            1.5,
+            INK,
+            0.0,
             FULL,
         );
         if let Some(sub) = self.input.subtitle {
@@ -290,7 +278,7 @@ impl Scene<'_> {
                 &sub,
                 W as f32 / 2.0,
                 63.0,
-                AMBER_SOFT,
+                MUTED,
                 0.0,
                 FULL,
             );
@@ -300,7 +288,7 @@ impl Scene<'_> {
             REEL_Y - FRAME_PAD,
             REEL_W + 2 * FRAME_PAD,
             REEL_H + 2 * FRAME_PAD,
-            AMBER_FRAME,
+            ACCENT,
         );
         c
     }
@@ -317,8 +305,8 @@ impl Scene<'_> {
             };
             let cy = REEL_Y as f32 + (k as f32 - frac + 0.5) * ROW_H as f32;
             let color = match (finished, idx == self.winner_idx) {
-                (false, _) => TEXT,
-                (true, true) => WIN_RED,
+                (false, _) => INK,
+                (true, true) => ACCENT_DARK,
                 (true, false) => TEXT_DIM,
             };
             c.text(
@@ -332,24 +320,33 @@ impl Scene<'_> {
                 REEL_CLIP,
             );
         }
-        // darker towards the top and bottom edges, like a drum
+        // fades towards the top and bottom edges, like a drum
         for y in 0..REEL_H {
             let d = (y as f32 + 0.5 - REEL_H as f32 / 2.0).abs() / (REEL_H as f32 / 2.0);
-            let a = 0.4 * d;
+            let a = 0.75 * d * d;
             for x in REEL_X..REEL_X + REEL_W {
-                c.blend(x as i32, (REEL_Y + y) as i32, [0, 0, 0], a, FULL);
+                c.blend(x as i32, (REEL_Y + y) as i32, REEL_BG, a, FULL);
             }
         }
         // payline
         for y in [REEL_Y + ROW_H - 1, REEL_Y + 2 * ROW_H] {
-            c.rect(REEL_X, y, REEL_W, 2, PAYLINE);
+            c.rect(REEL_X, y, REEL_W, 2, ACCENT);
         }
     }
 
     fn result(&self, c: &mut Canvas, finished: bool) {
         let cx = W as f32 / 2.0;
         if finished {
-            c.text(&self.font, 11.0, "WINNER", cx, 274.0, AMBER, 4.0, FULL);
+            c.text(
+                &self.font,
+                11.0,
+                "WINNER",
+                cx,
+                274.0,
+                ACCENT_DARK,
+                4.0,
+                FULL,
+            );
             let (name, size) = fit(
                 &self.font,
                 self.input.winner,
@@ -358,18 +355,9 @@ impl Scene<'_> {
                 14.0,
                 0.0,
             );
-            c.text(&self.font, size, &name, cx, 302.0, WHITE, 0.0, FULL);
+            c.text(&self.font, size, &name, cx, 302.0, INK, 0.0, FULL);
         } else {
-            c.text(
-                &self.font,
-                15.0,
-                "spinning…",
-                cx,
-                288.0,
-                AMBER_SOFT,
-                0.0,
-                FULL,
-            );
+            c.text(&self.font, 15.0, "spinning…", cx, 288.0, MUTED, 0.0, FULL);
         }
     }
 }

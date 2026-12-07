@@ -4,10 +4,10 @@ mod templates;
 
 use axum::{
     Router,
-    extract::State,
-    http::header,
+    extract::{Path, State},
+    http::{StatusCode, header},
     middleware,
-    response::{Html, IntoResponse},
+    response::{Html, IntoResponse, Response},
     routing::{delete, get, post},
 };
 use sqlx::PgPool;
@@ -18,6 +18,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/app.js", get(app_js))
+        .route("/fonts/{file}", get(font))
         .nest("/api", api(state))
 }
 
@@ -31,6 +32,28 @@ async fn app_js() -> impl IntoResponse {
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("../../static/app.js"),
     )
+}
+
+// Web fonts, also compiled in (SIL Open Font License, see assets/fonts/web).
+async fn font(Path(file): Path<String>) -> Response {
+    let bytes: &'static [u8] = match file.as_str() {
+        "bricolage-latin.woff2" => include_bytes!("../../assets/fonts/web/bricolage-latin.woff2"),
+        "bricolage-latin-ext.woff2" => {
+            include_bytes!("../../assets/fonts/web/bricolage-latin-ext.woff2")
+        }
+        "jetbrains-mono-latin.woff2" => {
+            include_bytes!("../../assets/fonts/web/jetbrains-mono-latin.woff2")
+        }
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=2592000"),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 fn api(state: AppState) -> Router {

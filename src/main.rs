@@ -15,13 +15,12 @@ use tracing_subscriber::EnvFilter;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| "random_events=info".into()),
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| "whosnext=info".into()),
         )
         .init();
 
-    let database_url = std::env::var("DATABASE_URL").map_err(
-        |_| "DATABASE_URL must be set, e.g. postgres://user:pass@localhost/random_events",
-    )?;
+    let database_url = std::env::var("DATABASE_URL")
+        .map_err(|_| "DATABASE_URL must be set, e.g. postgres://user:pass@localhost/whosnext")?;
     let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".into());
     // Set COOKIE_SECURE=true when the app is served over https.
     let secure_cookies = std::env::var("COOKIE_SECURE").is_ok_and(|v| v == "true" || v == "1");
