@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Random Events</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    .reel-strip { will-change: transform; }
+    @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.08) } 100% { transform: scale(1); opacity: 1 } }
+    .pop { animation: pop .45s ease-out both; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800 antialiased">
+  <header class="bg-slate-900 text-white">
+    <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+      <a href="#/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
+        <span class="rounded bg-amber-400 px-1.5 py-0.5 text-sm font-black text-slate-900">777</span>
+        Random Events
+      </a>
+      <div id="user-area" class="flex items-center gap-4 text-sm"></div>
+    </div>
+  </header>
+
+  <main id="app" class="mx-auto max-w-5xl px-4 py-8"></main>
+
+  <!-- Toast -->
+  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center"></div>
+
+  <!-- Template create/edit modal -->
+  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4">
+    <form id="modal-form" class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+      <h2 id="modal-title" class="mb-4 text-lg font-semibold">New template</h2>
+      <label class="mb-1 block text-sm font-medium" for="f-name">Name</label>
+      <input id="f-name" required class="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" placeholder="Friday spin">
+      <label class="mb-1 block text-sm font-medium" for="f-participants">Participants <span class="font-normal text-slate-500">(one per line)</span></label>
+      <textarea id="f-participants" rows="7" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
+      <p id="modal-error" class="mt-3 hidden text-sm text-red-600"></p>
+      <div class="mt-6 flex justify-end gap-2">
+        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Pick modal: optional label, then run -->
+  <div id="pick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4">
+    <form id="pick-form" class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+      <h2 class="mb-1 text-lg font-semibold">🎰 Pick a winner</h2>
+      <p id="pick-template" class="mb-4 text-sm text-slate-500"></p>
+      <label class="mb-1 block text-sm font-medium" for="p-label">Label <span class="font-normal text-slate-500">(optional)</span></label>
+      <input id="p-label" maxlength="200" autocomplete="off" class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200" placeholder="e.g. Who brings cake on Friday">
+      <p id="pick-error" class="mt-3 hidden text-sm text-red-600"></p>
+      <div class="mt-6 flex justify-end gap-2">
+        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button type="submit" class="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50">Spin</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
