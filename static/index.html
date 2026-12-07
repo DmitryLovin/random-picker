@@ -14,15 +14,21 @@
       --color-ink-2: #2a2823;
       --color-body: #4a4740;
       --color-muted: #6b665d;
+      --color-subtle: #8a857b;
       --color-faint: #a8a29a;
       --color-paper: #faf8f4;
       --color-field: #fbfaf7;
+      --color-chip: #f4f1ea;
+      --color-reel: #f6f3ee;
       --color-line: rgb(27 26 23 / 0.12);
       --color-accent: #e8912c;
+      --color-accent-light: #f0a040;
+      --color-accent-soft: #fdf0de;
       --color-accent-dark: #b5651d;
       --color-accent-darker: #8a4a10;
       --color-ok: #2f8f5b;
       --color-bad: #c2412d;
+      --color-bad-soft: #fbeae6;
     }
   </style>
   <style>
@@ -42,20 +48,25 @@
       src: url(/fonts/jetbrains-mono-latin.woff2) format("woff2");
     }
 
-    body {
-      isolation: isolate;
+    body { position: relative; isolation: isolate; background: #faf8f4; -webkit-font-smoothing: antialiased; }
+    /* app pages: a dot grid across the top, fading downwards */
+    body::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 420px; z-index: -1; pointer-events: none;
+      background-image: radial-gradient(rgba(27, 26, 23, 0.06) 1px, transparent 1px);
+      background-size: 22px 22px;
+      mask-image: linear-gradient(#000, transparent);
+    }
+    /* sign-in / sign-up: warm glow and a dot grid fading out from the middle */
+    body.auth {
       background:
         radial-gradient(1100px 560px at 50% -10%, rgba(245, 170, 70, 0.16), transparent 60%),
         radial-gradient(900px 500px at 50% 115%, rgba(120, 110, 255, 0.08), transparent 60%),
         #faf8f4;
       background-attachment: fixed;
-      -webkit-font-smoothing: antialiased;
     }
-    /* faint dot grid, fading out towards the edges */
-    body::before {
-      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    body.auth::before {
+      position: fixed; inset: 0; height: auto;
       background-image: radial-gradient(rgba(27, 26, 23, 0.07) 1px, transparent 1px);
-      background-size: 22px 22px;
       mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
     }
     input::placeholder, textarea::placeholder { color: #a8a29a; }
@@ -69,10 +80,18 @@
       border-radius: 21px; background: #fff;
       box-shadow: 0 30px 70px rgba(80, 60, 30, 0.10), 0 2px 6px rgba(80, 60, 30, 0.05);
     }
-    .soft-card { box-shadow: 0 12px 30px rgba(80, 60, 30, 0.06), 0 1px 3px rgba(80, 60, 30, 0.05); }
+    .card-frame.result { border-radius: 26px; background: linear-gradient(160deg, rgba(232, 145, 44, 0.5), rgba(27, 26, 23, 0.06) 40%, rgba(120, 110, 255, 0.22)); }
+    .card-frame.result > .card { border-radius: 25px; box-shadow: 0 30px 70px rgba(80, 60, 30, 0.10); }
 
-    @keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
-    .rise { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+    .tile { box-shadow: 0 14px 40px rgba(80, 60, 30, 0.06); transition: box-shadow .2s, transform .2s; }
+    .tile-hover:hover { box-shadow: 0 20px 50px rgba(80, 60, 30, 0.10); transform: translateY(-2px); }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+    .rise { animation: rise .4s ease both; }
+    @keyframes rise-auth { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+    .rise-auth { animation: rise-auth .6s cubic-bezier(.2, .8, .2, 1) both; }
+    @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98) } to { opacity: 1; transform: none } }
+    .pop { animation: pop .25s ease both; }
 
     /* PIN boxes: an orange dot pops in per digit, the next box gets a ring */
     .pin-box {
@@ -90,58 +109,59 @@
 
     .diamond { width: 6px; height: 6px; transform: rotate(45deg); background: #e8912c; opacity: .7; }
 
+    /* spin reel */
     .reel-strip { will-change: transform; }
-    @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.08) } 100% { transform: scale(1); opacity: 1 } }
-    .pop { animation: pop .45s ease-out both; }
+    .reel-dim { background: rgba(246, 243, 238, 0.72); }
+    .pointer-l, .pointer-r { position: absolute; top: 50%; width: 0; height: 0; margin-top: -9px; border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
+    .pointer-l { left: 0; border-left: 12px solid #e8912c; }
+    .pointer-r { right: 0; border-right: 12px solid #e8912c; }
+    .winner-block { opacity: 0; transform: translateY(10px); transition: opacity .4s, transform .5s cubic-bezier(.3, 1.5, .5, 1); }
+    .winner-block.landed { opacity: 1; transform: none; }
   </style>
 </head>
 <body class="min-h-screen font-sans text-ink">
-  <header class="relative mx-auto flex w-full max-w-[1100px] items-center justify-between px-5 py-[22px] sm:px-7">
+  <header class="relative mx-auto flex w-full max-w-[1100px] flex-wrap items-center justify-between gap-4 px-5 py-[22px] sm:px-7">
     <a href="#/" class="flex items-center gap-2">
       <span class="h-2.5 w-2.5 rounded-full bg-accent shadow-[0_0_0_4px_rgba(232,145,44,0.18)]"></span>
       <span class="text-[21px] font-extrabold tracking-[-0.035em]">whosnext</span>
     </a>
-    <div id="user-area" class="flex items-center gap-3 text-sm"></div>
+    <nav id="user-area" class="flex flex-wrap items-center gap-5 text-sm"></nav>
   </header>
 
-  <main id="app" class="relative mx-auto w-full max-w-[1100px] px-5 pt-6 pb-20 sm:px-7"></main>
+  <main id="app" class="relative mx-auto w-full max-w-[1100px] px-5 pt-9 pb-[100px] sm:px-7"></main>
 
   <!-- Toast -->
-  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4"></div>
+  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-7 z-50 flex justify-center px-4"></div>
 
   <!-- Template create/edit modal -->
-  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/40 p-4 backdrop-blur-sm">
-    <div class="card-frame rise w-full max-w-md">
-      <form id="modal-form" class="card p-7 sm:p-8">
-        <h2 id="modal-title" class="mb-6 text-2xl font-extrabold tracking-[-0.03em]">New template</h2>
-        <label class="mb-2 block text-[13px] font-medium text-muted" for="f-name">Name</label>
-        <input id="f-name" required class="mb-5 h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="Friday spin">
-        <label class="mb-2 block text-[13px] font-medium text-muted" for="f-participants">Participants <span class="text-faint">(one per line)</span></label>
-        <textarea id="f-participants" rows="7" class="w-full rounded-xl border border-line bg-field px-4 py-3 font-mono text-sm text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
-        <p id="modal-error" class="mt-3 hidden text-sm text-bad"></p>
-        <div class="mt-7 flex justify-end gap-2">
-          <button type="button" data-close class="h-11 rounded-xl px-4 text-sm font-medium text-muted transition hover:bg-ink/5 hover:text-ink">Cancel</button>
-          <button type="submit" class="h-11 rounded-xl bg-ink px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(27,26,23,0.18)] transition hover:-translate-y-px hover:bg-ink-2 disabled:opacity-50">Save</button>
-        </div>
-      </form>
-    </div>
+  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/30 p-5 backdrop-blur-[6px]">
+    <form id="modal-form" class="pop w-full max-w-[480px] rounded-[22px] bg-white p-8 shadow-[0_40px_90px_rgba(27,26,23,0.25)]">
+      <h2 id="modal-title" class="mb-6 text-[26px] font-extrabold tracking-[-0.03em]">New template</h2>
+      <label class="mb-2 block text-[13px] font-medium text-muted" for="f-name">Name</label>
+      <input id="f-name" required class="h-[50px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="Friday spin">
+      <label class="mt-5 mb-2 block text-[13px] font-medium text-muted" for="f-participants">Participants <span class="text-faint">(one per line)</span></label>
+      <textarea id="f-participants" class="h-[180px] w-full resize-y rounded-xl border border-line bg-field px-4 py-3.5 font-mono text-sm leading-[1.7] text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
+      <p id="modal-error" class="mt-3 hidden text-sm text-bad"></p>
+      <div class="mt-[26px] flex justify-end gap-2">
+        <button type="button" data-close class="h-[46px] rounded-xl px-[18px] text-[15px] text-body transition hover:bg-chip">Cancel</button>
+        <button type="submit" class="h-[46px] rounded-xl bg-ink px-6 text-[15px] font-bold text-white transition hover:bg-ink-2 disabled:opacity-50">Save</button>
+      </div>
+    </form>
   </div>
 
   <!-- Pick modal: optional label, then run -->
-  <div id="pick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/40 p-4 backdrop-blur-sm">
-    <div class="card-frame rise w-full max-w-md">
-      <form id="pick-form" class="card p-7 sm:p-8">
-        <h2 class="text-2xl font-extrabold tracking-[-0.03em]">Who's next?</h2>
-        <p id="pick-template" class="mt-1 mb-6 text-sm text-muted"></p>
-        <label class="mb-2 block text-[13px] font-medium text-muted" for="p-label">Label <span class="text-faint">(optional)</span></label>
-        <input id="p-label" maxlength="200" autocomplete="off" class="h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="e.g. Who brings cake on Friday">
-        <p id="pick-error" class="mt-3 hidden text-sm text-bad"></p>
-        <div class="mt-7 flex justify-end gap-2">
-          <button type="button" data-close class="h-11 rounded-xl px-4 text-sm font-medium text-muted transition hover:bg-ink/5 hover:text-ink">Cancel</button>
-          <button type="submit" class="h-11 rounded-xl bg-accent px-5 text-sm font-bold text-ink shadow-[0_10px_24px_rgba(232,145,44,0.28)] transition hover:-translate-y-px hover:brightness-105 disabled:opacity-50">Spin</button>
-        </div>
-      </form>
-    </div>
+  <div id="pick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/30 p-5 backdrop-blur-[6px]">
+    <form id="pick-form" class="pop w-full max-w-[480px] rounded-[22px] bg-white p-8 shadow-[0_40px_90px_rgba(27,26,23,0.25)]">
+      <h2 class="text-[26px] font-extrabold tracking-[-0.03em]">Pick a winner</h2>
+      <p id="pick-template" class="mt-1.5 mb-6 text-sm text-subtle"></p>
+      <label class="mb-2 block text-[13px] font-medium text-muted" for="p-label">Label <span class="text-faint">(optional)</span></label>
+      <input id="p-label" maxlength="200" autocomplete="off" class="h-[50px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="e.g. Who brings cake on Friday">
+      <p id="pick-error" class="mt-3 hidden text-sm text-bad"></p>
+      <div class="mt-[26px] flex justify-end gap-2">
+        <button type="button" data-close class="h-[46px] rounded-xl px-[18px] text-[15px] text-body transition hover:bg-chip">Cancel</button>
+        <button type="submit" class="h-[46px] rounded-xl bg-accent px-7 text-[15px] font-bold text-ink transition hover:bg-accent-light disabled:opacity-50">Spin</button>
+      </div>
+    </form>
   </div>
 
   <script src="/app.js"></script>

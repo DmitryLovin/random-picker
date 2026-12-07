@@ -43,7 +43,7 @@ const ACCENT: Rgb = [232, 145, 44]; // #e8912c
 const ACCENT_DARK: Rgb = [181, 101, 29]; // #b5651d
 const INK: Rgb = [27, 26, 23]; // #1b1a17
 const MUTED: Rgb = [107, 102, 93]; // #6b665d
-const REEL_BG: Rgb = [251, 250, 247]; // field
+const REEL_BG: Rgb = [246, 243, 238]; // reel
 const TEXT_DIM: Rgb = [168, 162, 154]; // faint
 
 // ---------- tiny RGB canvas ----------

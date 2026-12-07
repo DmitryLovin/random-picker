@@ -6,6 +6,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
+### Changed
+- All signed-in pages follow the new whosnext app design: flat paper background with a dot
+  grid at the top, bigger page titles, borderless chips, a footer row of actions on template
+  cards ("Events" instead of "History").
+- Event history is a grid with a Participants column and winner chips with an orange dot.
+- Event page: larger reel (84px rows) on warm grey with dimmed neighbours, orange pointers and
+  an inset payline; the winner fades in at 48px; the template name sits above the title.
+- Dialogs are plain white cards that pop in; "Pick a winner" shows the template name.
+- Toasts are dark pills with an orange dot; dates use the "7 Dec 2026, 22:25:04" format.
+- The spin GIF reel uses the same warm grey.
+
 ## [1.1.0] - 2026-12-07
 
 ### Changed
@@ -32,6 +45,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Cookie sessions valid for 7 days, stored as SHA-256 hashes, expired ones cleaned up hourly.
 - Database migrations run on startup.
 
-[Unreleased]: https://github.com/DmitryLovin/random-picker/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/DmitryLovin/random-picker/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/DmitryLovin/random-picker/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DmitryLovin/random-picker/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DmitryLovin/random-picker/releases/tag/v1.0.0

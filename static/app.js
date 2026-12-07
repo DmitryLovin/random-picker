@@ -27,34 +27,37 @@ async function api(method, path, body) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, {
-  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+const fmtDate = (iso) => new Date(iso).toLocaleString("en-GB", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
 
-function toast(msg, kind = "error") {
+function toast(msg, kind = "ok") {
   const el = document.createElement("div");
-  el.className = `pointer-events-auto rise rounded-full px-5 py-2.5 text-sm font-medium text-white shadow-[0_14px_32px_rgba(27,26,23,0.24)] ${
+  el.className = `pop pointer-events-auto flex items-center gap-2.5 rounded-full px-5 py-3 text-sm font-medium text-white shadow-[0_14px_34px_rgba(27,26,23,0.25)] ${
     kind === "error" ? "bg-bad" : "bg-ink"}`;
-  el.textContent = msg;
+  el.innerHTML = `<span class="h-1.5 w-1.5 shrink-0 rounded-full ${kind === "error" ? "bg-white" : "bg-accent"}"></span>`;
+  el.append(msg);
   document.getElementById("toast").replaceChildren(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => el.remove(), 2600);
 }
 
 const btn = {
-  primary: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-bold text-white shadow-[0_10px_24px_rgba(27,26,23,0.18)] transition hover:-translate-y-px hover:bg-ink-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-40",
-  pick: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-bold text-ink shadow-[0_8px_20px_rgba(232,145,44,0.28)] transition hover:-translate-y-px hover:brightness-105 active:translate-y-px disabled:pointer-events-none disabled:opacity-40 disabled:shadow-none",
-  ghost: "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-body transition hover:bg-ink/5 hover:text-ink",
+  primary: "inline-flex h-11 items-center rounded-xl bg-ink px-5 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(27,26,23,0.16)] transition hover:-translate-y-px hover:bg-ink-2",
+  pickLg: "inline-flex h-11 items-center rounded-xl bg-accent px-5 text-[15px] font-bold text-ink transition hover:bg-accent-light disabled:pointer-events-none disabled:opacity-40",
+  pick: "inline-flex h-[38px] items-center rounded-[10px] bg-accent px-[18px] text-sm font-bold text-ink transition hover:bg-accent-light disabled:pointer-events-none disabled:opacity-40",
+  outline: "inline-flex h-11 items-center rounded-xl border border-line bg-white px-4 text-sm text-body transition hover:border-ink/30",
+  ghost: "inline-flex h-[38px] items-center rounded-[10px] px-3 text-sm text-body transition hover:bg-chip",
+  danger: "inline-flex h-[38px] items-center rounded-[10px] px-3 text-sm text-bad transition hover:bg-bad-soft",
   pill: "inline-flex items-center rounded-full border border-line bg-white/60 px-4 py-2 text-sm text-body transition hover:border-accent/60 hover:text-ink",
-  danger: "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-bad transition hover:bg-bad/10",
 };
-
-const chip = (p, cls = "border border-line bg-field text-body") =>
-  `<span class="rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}">${esc(p)}</span>`;
 
 const field = "h-[52px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15";
 const label = "block text-[13px] font-medium text-muted";
 const counter = "font-mono text-[11px] text-faint";
-const backLink = "mb-3 inline-flex items-center gap-1 text-sm text-muted transition hover:text-ink";
+const backLink = "mb-4 inline-block text-sm text-muted transition hover:text-ink";
+const pageTitle = (html) =>
+  `<h1 class="text-[34px] leading-none font-extrabold tracking-[-0.035em] [overflow-wrap:anywhere] sm:text-[40px]">${html}</h1>`;
+const participants = (n) => `${n} participant${n === 1 ? "" : "s"}`;
 
 // ---------- auth (email + 6-digit PIN) ----------
 
@@ -63,8 +66,8 @@ let me = null; // { id, email } when signed in
 function renderUserArea() {
   const area = document.getElementById("user-area");
   area.innerHTML = me
-    ? `<a href="#/" class="hidden text-body transition hover:text-ink sm:inline">Templates</a>
-       <span class="hidden max-w-[14rem] truncate text-faint md:inline">${esc(me.email)}</span>
+    ? `<a href="#/" class="font-medium text-ink transition hover:text-accent-dark">Templates</a>
+       <span class="hidden max-w-[16rem] truncate text-subtle sm:inline">${esc(me.email)}</span>
        <button data-logout class="${btn.pill}">Log out</button>`
     : `<a href="#/login" class="${btn.pill}">Sign in</a>`;
   area.querySelector("[data-logout]")?.addEventListener("click", async () => {
@@ -111,7 +114,7 @@ function wirePin(el, onChange = () => {}) {
 function loginPage(mode = "signin") {
   const signup = mode === "signup";
   app.innerHTML = `
-    <div class="rise mx-auto mt-6 max-w-[460px] sm:mt-10">
+    <div class="rise-auth mx-auto mt-2 max-w-[460px] sm:mt-5">
       <div class="card-frame">
         <form data-auth class="card px-6 pt-10 pb-8 sm:px-9" novalidate>
           <h1 class="mb-[30px] text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em]">${signup ? "Create account" : "Sign in"}</h1>
@@ -204,7 +207,7 @@ let pickTemplateId = null;
 
 function pick(templateId, templateName) {
   pickTemplateId = templateId;
-  document.getElementById("pick-template").textContent = templateName;
+  document.getElementById("pick-template").textContent = `Template: ${templateName}`;
   pLabel.value = "";
   pickErr.classList.add("hidden");
   pickModal.classList.replace("hidden", "flex");
@@ -271,7 +274,7 @@ form.addEventListener("submit", async (e) => {
     if (editing) await api("PATCH", `/templates/${editing.id}`, body);
     else await api("POST", "/templates", body);
     closeModal();
-    toast(editing ? "Template saved" : "Template created", "ok");
+    toast(editing ? "Template saved" : "Template created");
     render();
   } catch (err) {
     modalErr.textContent = err.message;
@@ -283,59 +286,57 @@ form.addEventListener("submit", async (e) => {
 
 // ---------- pages ----------
 
-const pageTitle = (text) =>
-  `<h1 class="text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">${text}</h1>`;
-
 async function templatesPage(token) {
   const templates = await api("GET", "/templates");
   if (token !== renderToken) return;
 
   const cards = templates.map((t) => `
-    <div class="soft-card flex flex-col rounded-[20px] border border-line bg-white p-6">
-      <div class="mb-4 flex items-start justify-between gap-3">
-        <h3 class="text-xl font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">${esc(t.name)}</h3>
-        <span class="${counter} mt-1.5 shrink-0">${t.participants.length} ${t.participants.length === 1 ? "person" : "people"}</span>
+    <div class="tile tile-hover flex flex-col gap-[18px] rounded-[20px] border border-ink/[0.08] bg-white px-[26px] pt-[26px] pb-[22px]">
+      <div class="flex items-baseline justify-between gap-3">
+        <h3 class="text-[22px] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">${esc(t.name)}</h3>
+        <span class="${counter} whitespace-nowrap">${participants(t.participants.length)}</span>
       </div>
-      <div class="mb-6 flex flex-wrap gap-1.5">
-        ${t.participants.map((p) => chip(p)).join("") || '<span class="text-sm text-faint">No participants yet</span>'}
+      <div class="flex flex-wrap gap-1.5">
+        ${t.participants.map((p) => `<span class="rounded-full bg-chip px-[11px] py-[5px] text-[13px] text-body">${esc(p)}</span>`).join("")
+          || '<span class="text-sm text-faint">No participants yet</span>'}
       </div>
-      <div class="mt-auto flex flex-wrap items-center gap-1">
-        <button class="${btn.pick}" data-pick="${t.id}" ${t.participants.length ? "" : "disabled"}>Pick</button>
-        <a class="${btn.ghost}" href="#/templates/${t.id}/events">History</a>
-        <span class="flex-1"></span>
+      <div class="mt-auto flex items-center gap-1 border-t border-ink/[0.06] pt-3.5">
+        <button class="${btn.pick} mr-1.5" data-pick="${t.id}" ${t.participants.length ? "" : "disabled"}>Pick</button>
+        <a class="${btn.ghost}" href="#/templates/${t.id}/events">Events</a>
         <button class="${btn.ghost}" data-edit="${t.id}">Edit</button>
-        <button class="${btn.danger}" data-delete="${t.id}">Delete</button>
+        <button class="${btn.danger} ml-auto" data-delete="${t.id}">Delete</button>
       </div>
     </div>`).join("");
 
   app.innerHTML = `
     <div class="rise">
-      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          ${pageTitle("Templates")}
-          <p class="mt-2 text-muted">Lists of people to pick from.</p>
-        </div>
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        ${pageTitle("Templates")}
         <button class="${btn.primary}" data-new>+ New template</button>
       </div>
       ${templates.length
-        ? `<div class="grid gap-4 sm:grid-cols-2">${cards}</div>`
-        : `<div class="rounded-[20px] border-2 border-dashed border-ink/15 bg-white/50 p-14 text-center text-muted">
-             <div class="diamond mx-auto mb-4"></div>
-             No templates yet. <button class="font-semibold text-accent-dark transition hover:text-accent-darker" data-new>Create the first one</button>
+        ? `<div class="grid gap-[18px] [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]">${cards}</div>`
+        : `<div class="rounded-[20px] border-[1.5px] border-dashed border-ink/15 bg-white/50 px-6 py-[72px] text-center text-[17px] text-muted">
+             No templates yet. <a href="#" class="font-semibold text-accent-dark transition hover:text-accent-darker" data-new>Create the first one</a>
            </div>`}
     </div>`;
 
   const byId = Object.fromEntries(templates.map((t) => [t.id, t]));
-  app.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => openModal());
+  app.querySelectorAll("[data-new]").forEach((b) => b.onclick = (e) => { e.preventDefault(); openModal(); });
   app.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openModal(byId[b.dataset.edit]));
   app.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => pick(b.dataset.pick, byId[b.dataset.pick].name));
   app.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => {
     const t = byId[b.dataset.delete];
     if (!confirm(`Delete "${t.name}" and all its events?`)) return;
-    try { await api("DELETE", `/templates/${t.id}`); toast("Template deleted", "ok"); render(); }
-    catch (e) { toast(e.message); }
+    try { await api("DELETE", `/templates/${t.id}`); toast("Template deleted"); render(); }
+    catch (e) { toast(e.message, "error"); }
   });
 }
+
+// columns: event | winner | participants | actions; on phones: event (with the winner under it) | actions
+const eventGrid = "grid grid-cols-[minmax(0,1fr)_auto] gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]";
+const winnerChip = (w) => `<span class="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent-soft px-3 py-[5px] text-sm font-semibold text-accent-darker">
+  <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span><span class="truncate">${esc(w)}</span></span>`;
 
 async function templateEventsPage(token, templateId) {
   const [t, events] = await Promise.all([
@@ -345,55 +346,55 @@ async function templateEventsPage(token, templateId) {
   if (token !== renderToken) return;
 
   const rows = events.map((ev) => `
-    <tr class="border-t border-ink/[0.06] transition hover:bg-paper">
-      <td class="px-5 py-3.5 text-sm">
-        <a class="transition hover:text-accent-dark" href="#/events/${ev.id}">${ev.label ? `<span class="block max-w-[14rem] truncate font-semibold sm:max-w-sm" title="${esc(ev.label)}">${esc(ev.label)}</span>` : '<span class="text-faint">No label</span>'}</a>
-        <div class="mt-0.5 font-mono text-[11px] text-faint">${esc(fmtDate(ev.randomed_at))}</div>
-      </td>
-      <td class="px-5 py-3.5">${chip(ev.winner, "bg-accent/15 font-semibold text-accent-darker")}</td>
-      <td class="hidden px-5 py-3.5 font-mono text-xs text-faint sm:table-cell">${ev.participants.length}</td>
-      <td class="px-5 py-3.5 text-right whitespace-nowrap">
-        <a class="${btn.ghost}" href="#/events/${ev.id}">Show</a>
-        <button class="${btn.danger}" data-delete="${ev.id}">Delete</button>
-      </td>
-    </tr>`).join("");
+    <div class="${eventGrid} items-center border-b border-ink/5 px-4 py-[18px] transition last:border-b-0 hover:bg-[#fdfcfa] sm:px-6">
+      <a class="min-w-0" href="#/events/${ev.id}">
+        <div class="truncate text-base font-semibold ${ev.label ? "" : "text-faint"}" title="${esc(ev.label || "")}">${esc(ev.label || "No label")}</div>
+        <div class="mt-1 font-mono text-[11px] text-subtle">${esc(fmtDate(ev.randomed_at))}</div>
+        <div class="mt-2 sm:hidden">${winnerChip(ev.winner)}</div>
+      </a>
+      <div class="hidden min-w-0 sm:block">${winnerChip(ev.winner)}</div>
+      <div class="hidden text-[15px] text-muted sm:block">${ev.participants.length}</div>
+      <div class="flex justify-end gap-1 sm:w-[150px]">
+        <a class="${btn.ghost} h-9" href="#/events/${ev.id}">Show</a>
+        <button class="${btn.danger} h-9" data-delete="${ev.id}">Delete</button>
+      </div>
+    </div>`).join("");
 
   app.innerHTML = `
     <div class="rise">
       <a href="#/" class="${backLink}">← Templates</a>
-      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-col gap-3">
           ${pageTitle(esc(t.name))}
-          <div class="mt-3 flex flex-wrap gap-1.5">${t.participants.map((p) => chip(p)).join("")}</div>
+          <div class="flex flex-wrap gap-1.5">${t.participants.map((p) =>
+            `<span class="rounded-full border border-ink/[0.08] bg-white px-[11px] py-[5px] text-[13px] text-body">${esc(p)}</span>`).join("")}</div>
         </div>
-        <div class="flex gap-2">
-          <button class="${btn.ghost}" data-edit>Edit template</button>
-          <button class="${btn.pick}" data-pick ${t.participants.length ? "" : "disabled"}>Pick new</button>
+        <div class="flex items-center gap-2">
+          <button class="${btn.outline}" data-edit>Edit template</button>
+          <button class="${btn.pickLg}" data-pick ${t.participants.length ? "" : "disabled"}>Pick new</button>
         </div>
       </div>
-      <div class="soft-card overflow-hidden rounded-[20px] border border-line bg-white">
-        ${events.length ? `
-          <table class="w-full text-left">
-            <thead class="font-mono text-[11px] tracking-wider text-faint uppercase">
-              <tr><th class="px-5 py-3 font-medium">Event</th><th class="px-5 py-3 font-medium">Winner</th>
-                  <th class="hidden px-5 py-3 font-medium sm:table-cell">People</th><th></th></tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>`
-        : `<p class="p-12 text-center text-muted">No events yet. Press <b class="text-ink">Pick new</b> to run the first one.</p>`}
+      <div class="tile overflow-hidden rounded-[20px] border border-ink/[0.08] bg-white">
+        <div class="${eventGrid} border-b border-ink/[0.06] bg-field px-4 py-3.5 font-mono text-[11px] tracking-[0.12em] text-subtle uppercase sm:px-6">
+          <div>Event</div><div class="hidden sm:block">Winner</div><div class="hidden sm:block">Participants</div><div class="sm:w-[150px]"></div>
+        </div>
+        ${rows || `<div class="px-6 py-12 text-center text-[15px] text-muted">No events yet.
+          <a href="#" data-pick-link class="font-semibold text-accent-dark transition hover:text-accent-darker">Pick a winner</a></div>`}
       </div>
     </div>`;
 
-  app.querySelector("[data-pick]").onclick = () => pick(t.id, t.name);
+  const doPick = (e) => { e?.preventDefault(); if (t.participants.length) pick(t.id, t.name); };
+  app.querySelector("[data-pick]").onclick = doPick;
+  app.querySelector("[data-pick-link]")?.addEventListener("click", doPick);
   app.querySelector("[data-edit]").onclick = () => openModal(t);
   app.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => {
     if (!confirm("Delete this event?")) return;
-    try { await api("DELETE", `/events/${b.dataset.delete}`); render(); }
-    catch (e) { toast(e.message); }
+    try { await api("DELETE", `/events/${b.dataset.delete}`); toast("Event deleted"); render(); }
+    catch (e) { toast(e.message, "error"); }
   });
 }
 
-const ROW = 72; // px height of one reel row
+const ROW = 84; // px height of one reel row
 
 function shuffled(arr) {
   const a = [...arr];
@@ -410,32 +411,38 @@ async function eventPage(token, eventId) {
   const gifUrl = `/api/events/${ev.id}/spin.gif`;
   // file name from the label or template name, e.g. "dr-18411.gif"
   const gifName = ((ev.label || ev.name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "event") + ".gif";
+  const action = "inline-flex h-[42px] items-center rounded-[10px] px-3.5 text-sm text-body transition hover:bg-[#f0ece4]";
 
   app.innerHTML = `
-    <div class="rise mx-auto max-w-xl">
-      ${ev.mine ? `<a href="#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)}</a>` : ""}
-      <div class="card-frame">
-        <div class="card px-6 pt-8 pb-7 sm:px-9">
-          <div class="mb-6 text-center">
-            <div class="font-mono text-[11px] tracking-[.25em] text-accent-dark uppercase">who's next</div>
-            <h1 class="mt-2 text-[30px] leading-[1.1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">${esc(ev.label || ev.name)}</h1>
-            ${ev.label ? `<div class="mt-1 text-sm text-muted">${esc(ev.name)}</div>` : ""}
-          </div>
-          <div class="relative overflow-hidden rounded-2xl border border-line bg-field" style="height:${ROW * 3}px">
+    <div class="rise mx-auto max-w-[640px]">
+      ${ev.mine ? `<a href="#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)} events</a>` : ""}
+      <div class="card-frame result">
+        <div class="card px-5 pt-9 pb-[34px] text-center sm:px-8">
+          <div class="font-mono text-[11px] tracking-[0.18em] text-accent-dark uppercase [overflow-wrap:anywhere]">${esc(ev.name)}</div>
+          <h1 class="mt-2.5 mb-7 text-[28px] leading-[1.1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:pretty] sm:text-[34px]">${esc(ev.label || ev.name)}</h1>
+
+          <div class="relative overflow-hidden rounded-[18px] border border-ink/[0.08] bg-reel" style="height:${ROW * 3}px">
             <div id="strip" class="reel-strip"></div>
-            <div class="pointer-events-none absolute inset-x-0 border-y-2 border-accent bg-accent/[0.06]" style="top:${ROW}px;height:${ROW}px"></div>
-            <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-field via-transparent to-field"></div>
+            <div class="reel-dim pointer-events-none absolute inset-x-0 top-0" style="height:${ROW}px"></div>
+            <div class="reel-dim pointer-events-none absolute inset-x-0 bottom-0" style="height:${ROW}px"></div>
+            <div class="pointer-events-none absolute inset-x-3.5 border-y-2 border-accent" style="top:${ROW}px;height:${ROW}px"></div>
+            <div class="pointer-l"></div><div class="pointer-r"></div>
           </div>
-          <div id="result" class="mt-6 flex h-20 items-center justify-center text-lg font-medium text-muted">spinning…</div>
+
+          <div id="result" class="winner-block mt-7 min-h-[84px]">
+            <div class="font-mono text-[11px] tracking-[0.3em] text-accent-dark uppercase">Winner</div>
+            <div class="mt-1.5 text-[36px] leading-tight font-extrabold tracking-[-0.04em] [overflow-wrap:anywhere] sm:text-[48px]">${esc(ev.winner)}</div>
+          </div>
         </div>
       </div>
-      <div class="mt-6 flex flex-wrap justify-center gap-2">
-        <button class="${btn.ghost}" data-replay>↻ Replay</button>
-        <a class="${btn.ghost}" href="${gifUrl}" download="${esc(gifName)}">⬇ GIF</a>
-        <button class="${btn.ghost}" data-copy-gif>Copy GIF link</button>
-        ${ev.mine ? `<button class="${btn.pick}" data-pick>Pick new</button>` : ""}
+
+      <div class="mt-[22px] flex flex-wrap items-center justify-center gap-1.5">
+        <button class="${action}" data-replay>↻ Replay</button>
+        <a class="${action}" href="${gifUrl}" download="${esc(gifName)}">↓ GIF</a>
+        <button class="${action}" data-copy-gif>Copy GIF link</button>
+        ${ev.mine ? `<button class="${btn.pickLg} ml-1.5 h-[42px]" data-pick>Pick new</button>` : ""}
       </div>
-      <p class="mt-4 text-center font-mono text-[11px] text-faint">${esc(fmtDate(ev.randomed_at))}</p>
+      <p class="mt-3.5 text-center font-mono text-xs text-subtle">Randomed at ${esc(fmtDate(ev.randomed_at))}</p>
     </div>`;
 
   if (ev.mine) app.querySelector("[data-pick]").onclick = () => pick(ev.template_id, ev.name);
@@ -443,7 +450,7 @@ async function eventPage(token, eventId) {
   app.querySelector("[data-copy-gif]").onclick = async () => {
     try {
       await navigator.clipboard.writeText(location.origin + gifUrl);
-      toast("GIF link copied", "ok");
+      toast("GIF link copied");
     } catch {
       prompt("Copy the GIF link:", location.origin + gifUrl);
     }
@@ -451,7 +458,7 @@ async function eventPage(token, eventId) {
   spin(ev);
 }
 
-const SPIN_MS = 4500;
+const SPIN_MS = 3400;
 let spinId = 0; // a newer spin (Replay) cancels the finish of an older one
 
 // Builds a long strip of shuffled names ending on the winner and slides it into place.
@@ -461,7 +468,7 @@ function spin(ev) {
   const result = document.getElementById("result");
   const people = ev.participants;
   const items = [];
-  while (items.length < Math.max(40, people.length * 3)) items.push(...shuffled(people));
+  while (items.length < Math.max(28, people.length * 3)) items.push(...shuffled(people));
   if (people.length > 1 && items.at(-1) === ev.winner) items.pop(); // the row above: not the winner
   const winnerIdx = items.length;
   // the row under the winner: someone else, when there is anyone else
@@ -470,24 +477,17 @@ function spin(ev) {
 
   strip.style.transition = "none";
   strip.style.transform = "translateY(0)";
-  strip.innerHTML = items.map((p, i) => `
-    <div class="flex items-center justify-center px-4 text-center text-2xl font-bold tracking-[-0.02em] transition-colors duration-500 ${
-      i === winnerIdx ? "winner" : ""} text-ink" style="height:${ROW}px">${esc(p)}</div>`).join("");
-  result.innerHTML = '<span class="animate-pulse">spinning…</span>';
+  strip.innerHTML = items.map((p) => `
+    <div class="flex items-center justify-center truncate px-8 text-[26px] font-bold tracking-[-0.02em] text-ink sm:text-[32px]" style="height:${ROW}px">${esc(p)}</div>`).join("");
+  result.classList.remove("landed");
   strip.offsetHeight; // force layout so the transition starts from 0
 
-  strip.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.12,.75,.2,1)`;
+  strip.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.12,.72,.12,1)`;
   strip.style.transform = `translateY(-${(winnerIdx - 1) * ROW}px)`;
   // A timer, not transitionend: that event can be skipped (e.g. background tabs).
   setTimeout(() => {
     if (id !== spinId || !strip.isConnected) return;
-    strip.querySelectorAll("div").forEach((d) => {
-      if (!d.classList.contains("winner")) d.classList.replace("text-ink", "text-faint");
-    });
-    strip.querySelector(".winner").classList.replace("text-ink", "text-accent-dark");
-    result.innerHTML = `<div class="pop text-center">
-      <div class="font-mono text-[11px] tracking-[.3em] text-accent-dark uppercase">Winner</div>
-      <div class="mt-1 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink [overflow-wrap:anywhere]">${esc(ev.winner)}</div></div>`;
+    result.classList.add("landed");
   }, SPIN_MS + 100);
 }
 
@@ -496,6 +496,7 @@ function spin(ev) {
 async function render() {
   const token = ++renderToken;
   const hash = location.hash || "#/";
+  document.body.classList.toggle("auth", hash === "#/login" && !me);
   let m;
   try {
     if ((m = hash.match(/^#\/events\/([^/]+)$/))) return await eventPage(token, m[1]); // public
