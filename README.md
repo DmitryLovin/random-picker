@@ -6,12 +6,21 @@ The frontend, the GIF font and the web fonts are compiled into the binary. Fonts
 (`assets/fonts`), Bricolage Grotesque and JetBrains Mono (`assets/fonts/web`, SIL Open Font License).
 
 - **Template**: `id`, `name`, `participants` (a set of strings, stored sorted, no duplicates), `created_at`. Editable.
-- **Event**: one run of a template: `id`, `template_id`, `name`, `label`, `randomed_at`, `participants`, `winner`.
+- **Event**: one run of a template: `id`, `template_id`, `template_name`, `name`, `label`,
+  `randomed_at`, `participants`, `winner`, `archived_at`.
   `label` is optional free text (up to 200 characters) written when the event is run.
   Name and participants are copied from the template at run time, so editing the template later
   doesn't change past events. The winner is one participant picked at random.
+- **Quick pick**: a one-shot event without a template (`template_id: null`, name "Quick pick"),
+  made from a list of at least two participants.
 
-Deleting a template also deletes its events.
+Events aren't deleted: they're **archived** (a soft delete). Archiving is one-way: an archived
+event leaves the history for good but still opens by its link. **Deleting a template keeps its
+events**: they keep the old `template_id`, get `template_name: null`, and show as "Deleted
+template" in All events.
+
+The schema has **no foreign keys**: ids are plain indexed columns, and ownership and existence
+are checked in the queries (`LEFT JOIN templates` tells a deleted template from a live one).
 
 ## Accounts
 
@@ -24,12 +33,12 @@ Deleting a template also deletes its events.
   Unknown emails get the same "wrong email or PIN" answer.
 - Each user sees only their own templates and events.
 - **An event page is public**: anyone with its link can watch the spin (`GET /api/events/{id}`).
-  Only the template's owner gets "Pick new" and the history link there.
+  Only the event's owner gets "Archive", "Pick new" and the back link there.
 - Session: `sid` cookie (HttpOnly, SameSite=Lax, `Secure` with `COOKIE_SECURE=true`), valid 7 days.
   Using the app extends it to 7 days from now, but at most once an hour. Only a SHA-256 hash of
   the token is stored; expired sessions are deleted hourly.
-- Templates that belong to nobody (made before accounts existed, or by the removed passkey
-  accounts) are given to the first user who signs up.
+- Templates and events that belong to nobody (made before accounts existed, or by the removed
+  passkey accounts) are given to the first user who signs up.
 
 ## Run
 
@@ -71,16 +80,22 @@ needs a session cookie and only sees the signed-in user's data (other users' ids
 | POST | `/api/templates` | `{"name", "participants"?}` | create → 201 |
 | GET | `/api/templates/{id}` | | get one |
 | PATCH | `/api/templates/{id}` | `name` and/or `participants` | update only given fields |
-| DELETE | `/api/templates/{id}` | | delete with its events → 204 |
+| DELETE | `/api/templates/{id}` | | delete the template; its events stay → 204 |
 | POST | `/api/templates/{id}/participants` | `{"name"}` | add one participant |
 | DELETE | `/api/templates/{id}/participants/{name}` | | remove one (URL-encode `@` as `%40`) |
 | **POST** | **`/api/templates/{id}/events`** | `{"label"?}` or no body | **run the template**: new event with a random winner → 201 |
-| GET | `/api/templates/{id}/events` | | this template's history, newest first |
-| GET | `/api/events?template_id=&participant=&winner=` | | all events, newest first; filters optional |
+| GET | `/api/templates/{id}/events?archived=&page=` | | this template's history, a page of events (below) |
+| POST | `/api/events` | `{"label"?, "participants"}` | **quick pick**: a one-shot event, no template; at least 2 participants → 201 |
+| GET | `/api/events?template_id=&participant=&winner=&archived=&page=` | | all events (templates, quick picks, deleted templates), a page of events; filters optional |
 | GET | `/api/events/{id}` | | get one event, **public**; `mine: true` for the owner |
 | GET | `/api/events/{id}/spin.gif` | | **public** animated GIF of the event: spin, then the winner (480×330, loops) |
 | GET | `/api/events/{id}/card.png` | | **public** 1200×630 result card, used as the link-preview image |
-| DELETE | `/api/events/{id}` | | → 204 |
+| POST | `/api/events/{id}/archive` | | archive (one-way soft delete) → the event, with `archived_at` set |
+
+The two event lists are newest first, 10 per page (`page` starts at 1; past the end gives the
+last page), active events unless `archived=true`. They return
+`{"events": [...], "total", "active", "archived", "page", "page_size"}`: `total` counts the shown
+tab, `active` and `archived` count both tabs.
 
 Example (with a session cookie copied from the browser):
 
@@ -91,4 +106,6 @@ T=$(curl -H "$C" -s -X POST localhost:3000/api/templates -H 'content-type: appli
 curl -H "$C" -s -X POST localhost:3000/api/templates/$T/events -H 'content-type: application/json' \
   -d '{"label":"Who brings cake"}'                     # → {..., "winner": "@Carol White"}
 curl -H "$C" -s localhost:3000/api/templates/$T/events           # history
+curl -H "$C" -s -X POST localhost:3000/api/events -H 'content-type: application/json' \
+  -d '{"participants":["@Nina Cole","@Omar Haddad"]}'         # quick pick
 ```

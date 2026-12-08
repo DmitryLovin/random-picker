@@ -130,14 +130,15 @@ pub async fn register(
                     e.into()
                 }
             })?;
-    // Templates from before accounts existed go to the very first user.
-    sqlx::query(
+    // Templates and events from before accounts existed go to the very first user.
+    for sql in [
         "UPDATE templates SET user_id = $1
          WHERE user_id IS NULL AND (SELECT count(*) FROM users) = 1",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
+        "UPDATE events SET user_id = $1
+         WHERE user_id IS NULL AND (SELECT count(*) FROM users) = 1",
+    ] {
+        sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+    }
     let token = session::create(&mut *tx, user_id).await?;
     tx.commit().await?;
 

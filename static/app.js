@@ -1,6 +1,8 @@
 // whosnext frontend: plain JS, hash routing.
 //   #/                        templates
-//   #/templates/{id}/events   one template's events
+//   #/templates/{id}/events   one template's active events   (?page=N)
+//   #/templates/{id}/archived one template's archived events (?page=N)
+//   #/all, #/all/archived     all events: every template, quick picks, deleted templates (?page=N)
 //   /e/{id}                   one event: spins, then stops on the winner (public; the server
 //                             adds link-preview tags). Old #/events/{id} links still work.
 //   #/login                   sign in / create account (email + 6-digit PIN)
@@ -69,14 +71,20 @@ const participants = (n) => `${n} participant${n === 1 ? "" : "s"}`;
 // ---------- auth (email + 6-digit PIN) ----------
 
 let me = null; // { id, email } when signed in
+let nav = "templates"; // header link shown as current: "templates" or "all"
 
 function renderUserArea() {
   const area = document.getElementById("user-area");
+  const link = (key, href, text) => `<a href="${href}" class="${
+    nav === key ? "font-bold text-ink" : "font-medium text-muted"} transition hover:text-ink">${text}</a>`;
   area.innerHTML = me
-    ? `<a href="/#/" class="font-medium text-ink transition hover:text-accent-dark">Templates</a>
-       <span class="hidden max-w-[16rem] truncate text-subtle sm:inline">${esc(me.email)}</span>
-       <button data-logout class="${btn.pill}">Log out</button>`
+    ? `${link("templates", "/#/", "Templates")}
+       ${link("all", "/#/all", "All events")}
+       <button data-quick class="inline-flex h-9 items-center rounded-full bg-accent px-3 text-sm sm:px-3.5 font-bold text-ink transition hover:bg-accent-light">Quick pick</button>
+       <span class="hidden max-w-[16rem] truncate text-subtle lg:inline">${esc(me.email)}</span>
+       <button data-logout class="${btn.pill.replace("px-4", "px-3 sm:px-4")}">Log out</button>`
     : `<a href="/#/login" class="${btn.pill}">Sign in</a>`;
+  area.querySelector("[data-quick]")?.addEventListener("click", () => openQuick());
   area.querySelector("[data-logout]")?.addEventListener("click", async () => {
     try { await api("POST", "/auth/logout"); } catch {}
     me = null;
@@ -120,6 +128,7 @@ function wirePin(el, onChange = () => {}) {
 
 function loginPage(mode = "signin") {
   const signup = mode === "signup";
+  document.title = signup ? "whosnext — Create account" : "whosnext";
   app.innerHTML = `
     <div class="rise-auth mx-auto mt-2 max-w-[460px] sm:mt-5">
       <div class="card-frame">
@@ -238,12 +247,79 @@ pickForm.addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- modal ----------
+// ---------- participant chips ----------
+
+// A list of names typed as chips: Enter, a comma or a paste adds, Backspace on
+// an empty draft removes the last one, × removes one.
+function chipInput(box) {
+  let list = [];
+  const input = document.createElement("input");
+  input.autocomplete = "off";
+  input.className = "h-8 min-w-[140px] flex-1 border-0 bg-transparent px-1.5 text-[15px] text-ink outline-none";
+  box.append(input);
+  const count = box.nextElementSibling.querySelector("[data-chip-count]");
+  const update = () => {
+    input.placeholder = list.length ? "Add another…" : "@Alice Smith";
+    count.textContent = `${list.length} ${list.length === 1 ? "person" : "people"}`;
+  };
+  const chip = (name) => {
+    const el = document.createElement("span");
+    el.className = "chip inline-flex h-8 items-center gap-0.5 rounded-full border border-line bg-white pr-1 pl-3 text-sm font-medium text-ink shadow-[0_1px_2px_rgba(27,26,23,0.05)]";
+    el.append(name);
+    const x = document.createElement("button");
+    x.type = "button";
+    x.title = "Remove";
+    x.className = "flex h-6 w-6 items-center justify-center rounded-full text-base leading-none text-subtle transition hover:bg-chip hover:text-ink";
+    x.textContent = "×";
+    x.onclick = (e) => {
+      e.stopPropagation();
+      list = list.filter((n) => n !== name);
+      el.remove();
+      update();
+      input.focus();
+    };
+    el.append(x);
+    return el;
+  };
+  const add = (raw) => {
+    for (const name of raw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)) {
+      if (list.includes(name)) continue;
+      list.push(name);
+      input.before(chip(name));
+    }
+    update();
+  };
+  const commit = () => { if (input.value.trim()) add(input.value); input.value = ""; };
+
+  box.addEventListener("click", () => input.focus());
+  input.addEventListener("input", () => { if (/[,;]/.test(input.value)) commit(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(); }
+    else if (e.key === "Backspace" && !input.value && list.length) {
+      list.pop();
+      box.querySelectorAll(".chip")[list.length]?.remove();
+      update();
+    }
+  });
+  input.addEventListener("paste", (e) => {
+    const text = e.clipboardData.getData("text");
+    if (/[\n,;]/.test(text)) { e.preventDefault(); input.value += text; commit(); }
+  });
+  input.addEventListener("blur", commit);
+
+  return {
+    get() { commit(); return [...list]; },
+    set(names) { box.querySelectorAll(".chip").forEach((c) => c.remove()); list = []; input.value = ""; add(names.join("\n")); },
+    focus() { input.focus(); },
+  };
+}
+
+// ---------- modals ----------
 
 const modal = document.getElementById("modal");
 const form = document.getElementById("modal-form");
 const fName = document.getElementById("f-name");
-const fParts = document.getElementById("f-participants");
+const fParts = chipInput(document.getElementById("f-participants"));
 const modalErr = document.getElementById("modal-error");
 let editing = null; // template being edited, or null for "new"
 
@@ -251,18 +327,51 @@ function openModal(template = null) {
   editing = template;
   document.getElementById("modal-title").textContent = template ? "Edit template" : "New template";
   fName.value = template ? template.name : "";
-  fParts.value = template ? template.participants.join("\n") : "";
+  fParts.set(template ? template.participants : []);
   modalErr.classList.add("hidden");
   modal.classList.replace("hidden", "flex");
   fName.focus();
 }
 
-function closeModal() {
-  modal.classList.replace("flex", "hidden");
-  pickModal.classList.replace("flex", "hidden");
+// Quick pick: a one-shot spin from a list of names, no template.
+const quickModal = document.getElementById("quick-modal");
+const quickForm = document.getElementById("quick-form");
+const qLabel = document.getElementById("q-label");
+const qParts = chipInput(document.getElementById("q-participants"));
+const quickErr = document.getElementById("quick-error");
+
+function openQuick(people = []) {
+  qLabel.value = "";
+  qParts.set(people);
+  quickErr.classList.add("hidden");
+  quickModal.classList.replace("hidden", "flex");
+  qLabel.focus();
 }
 
-for (const m of [modal, pickModal]) {
+quickForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const participants = qParts.get();
+  const fail = (msg) => { quickErr.textContent = msg; quickErr.classList.remove("hidden"); };
+  if (participants.length < 2) return fail("Add at least two participants.");
+  const submit = quickForm.querySelector("[type=submit]");
+  submit.disabled = true;
+  try {
+    const label = qLabel.value.trim();
+    const ev = await api("POST", "/events", label ? { label, participants } : { participants });
+    quickModal.classList.replace("flex", "hidden");
+    location.href = `/e/${ev.id}?from=all`;
+  } catch (err) {
+    fail(err.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+function closeModal() {
+  for (const m of [modal, pickModal, quickModal]) m.classList.replace("flex", "hidden");
+}
+
+for (const m of [modal, pickModal, quickModal]) {
   m.addEventListener("click", (e) => {
     if (e.target === m || e.target.closest("[data-close]")) closeModal();
   });
@@ -271,10 +380,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const body = {
-    name: fName.value,
-    participants: fParts.value.split("\n").map((s) => s.trim()).filter(Boolean),
-  };
+  const body = { name: fName.value, participants: fParts.get() };
   const submit = form.querySelector("[type=submit]");
   submit.disabled = true;
   try {
@@ -298,7 +404,7 @@ async function templatesPage(token) {
   if (token !== renderToken) return;
 
   const cards = templates.map((t) => `
-    <div class="tile tile-hover flex flex-col gap-[18px] rounded-[20px] border border-ink/[0.08] bg-white px-[26px] pt-[26px] pb-[22px]">
+    <div class="tile flex flex-col gap-[18px] rounded-[20px] border border-ink/[0.08] bg-white px-[26px] pt-[26px] pb-[22px]">
       <div class="flex items-baseline justify-between gap-3">
         <h3 class="text-[22px] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">${esc(t.name)}</h3>
         <span class="${counter} whitespace-nowrap">${participants(t.participants.length)}</span>
@@ -334,71 +440,168 @@ async function templatesPage(token) {
   app.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => pick(b.dataset.pick, byId[b.dataset.pick].name));
   app.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => {
     const t = byId[b.dataset.delete];
-    if (!confirm(`Delete "${t.name}" and all its events?`)) return;
+    if (!confirm(`Delete "${t.name}"? Its events stay in All events.`)) return;
     try { await api("DELETE", `/templates/${t.id}`); toast("Template deleted"); render(); }
     catch (e) { toast(e.message, "error"); }
   });
 }
 
-// columns: event | winner | participants | actions; on phones: event (with the winner under it) | actions
-const eventGrid = "grid grid-cols-[minmax(0,1fr)_auto] gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]";
+// ---------- event lists ----------
+
 const winnerChip = (w) => `<span class="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent-soft px-3 py-[5px] text-sm font-semibold text-accent-darker">
   <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span><span class="truncate">${esc(w)}</span></span>`;
 
-async function templateEventsPage(token, templateId) {
-  const [t, events] = await Promise.all([
-    api("GET", `/templates/${templateId}`),
-    api("GET", `/templates/${templateId}/events`),
-  ]);
-  if (token !== renderToken) return;
+// Template column of All events: a link, a "One-shot" tag, or "Deleted template".
+const templateCell = (ev) =>
+  !ev.template_id
+    ? `<span class="rounded-md border border-dashed border-ink/25 px-[9px] py-1 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">One-shot</span>`
+    : ev.template_name
+      ? `<a href="/#/templates/${ev.template_id}/events" class="truncate text-sm font-medium text-body underline decoration-ink/20 underline-offset-[3px] transition hover:text-ink">${esc(ev.template_name)}</a>`
+      : `<span class="text-sm text-faint">Deleted template</span>`;
 
-  const rows = events.map((ev) => `
-    <div class="${eventGrid} items-center border-b border-ink/5 px-4 py-[18px] transition last:border-b-0 hover:bg-[#fdfcfa] sm:px-6">
-      <a class="min-w-0" href="/e/${ev.id}">
-        <div class="truncate text-base font-semibold ${ev.label ? "" : "text-faint"}" title="${esc(ev.label || "")}">${esc(ev.label || "No label")}</div>
-        <div class="mt-1 font-mono text-[11px] text-subtle">${esc(fmtDate(ev.randomed_at))}</div>
-        <div class="mt-2 sm:hidden">${winnerChip(ev.winner)}</div>
-      </a>
+// Active / Archived tabs with counts.
+const tabs = (archived, p, activeHref, archivedHref) => {
+  const tab = (on, href, text, n) => `<a href="${href}" class="inline-flex h-9 items-center gap-2 rounded-[9px] px-4 text-sm font-semibold transition ${
+    on ? "bg-white text-ink shadow-[0_1px_3px_rgba(27,26,23,0.1)]" : "text-muted hover:text-ink"}">${text}<span class="${counter}">${n}</span></a>`;
+  return `<div class="mb-3.5 inline-flex gap-1 rounded-xl bg-[#f0ece4] p-1">
+    ${tab(!archived, activeHref, "Active", p.active)}${tab(archived, archivedHref, "Archived", p.archived)}</div>`;
+};
+
+// "1–10 of 25" and ← 1 … 4 5 6 … 9 →; nothing when everything fits on one page.
+function pager(p, hrefFor) {
+  const pages = Math.ceil(p.total / p.page_size);
+  if (pages <= 1) return "";
+  const nums = [];
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - p.page) <= 1) nums.push(i);
+    else if (nums.at(-1) !== 0) nums.push(0); // 0 = gap
+  }
+  const arrow = (to, text) => to < 1 || to > pages
+    ? `<span class="inline-flex h-[34px] items-center rounded-[9px] border border-line bg-white px-3 text-sm text-body opacity-40">${text}</span>`
+    : `<a href="${hrefFor(to)}" class="inline-flex h-[34px] items-center rounded-[9px] border border-line bg-white px-3 text-sm text-body transition hover:border-ink/30">${text}</a>`;
+  const num = (n) => n === 0
+    ? `<span class="inline-flex h-[34px] min-w-[34px] items-center justify-center font-mono text-[13px] text-faint">…</span>`
+    : `<a href="${hrefFor(n)}" class="inline-flex h-[34px] min-w-[34px] items-center justify-center rounded-[9px] px-2 font-mono text-[13px] transition hover:bg-[#f0ece4] ${
+        n === p.page ? "bg-accent-soft font-bold text-accent-darker" : "font-medium text-muted"}">${n}</a>`;
+  const first = (p.page - 1) * p.page_size + 1;
+  return `<div class="flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.06] bg-field px-4 py-3.5 sm:px-6">
+    <div class="font-mono text-xs text-subtle">${first}–${Math.min(p.total, first + p.page_size - 1)} of ${p.total}</div>
+    <div class="flex items-center gap-1">${arrow(p.page - 1, "←")}${nums.map(num).join("")}${arrow(p.page + 1, "→")}</div></div>`;
+}
+
+// The table: event | (template) | winner | participants | actions. On phones:
+// event, with the template and the winner under it | actions.
+function eventTable(p, { archived, withTemplate, from, empty, pageHref }) {
+  const grid = `grid grid-cols-[minmax(0,1fr)_auto] gap-4 ${withTemplate
+    ? "sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]"
+    : "sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"}`;
+  const show = (ev) => `/e/${ev.id}${from ? `?from=${from}` : ""}`;
+  const rows = p.events.map((ev) => `
+    <div class="${grid} items-center border-b border-ink/5 px-4 py-[18px] transition last:border-b-0 hover:bg-[#fdfcfa] sm:px-6">
+      <div class="min-w-0">
+        <a class="block" href="${show(ev)}">
+          <div class="truncate text-base font-semibold ${ev.label ? "" : "text-faint"}" title="${esc(ev.label || "")}">${esc(ev.label || "No label")}</div>
+          <div class="mt-1 font-mono text-[11px] text-subtle">${esc(fmtDate(ev.randomed_at))}</div>
+        </a>
+        <div class="mt-2 flex flex-wrap items-center gap-2 sm:hidden">${withTemplate ? templateCell(ev) : ""}${winnerChip(ev.winner)}</div>
+      </div>
+      ${withTemplate ? `<div class="hidden min-w-0 sm:block">${templateCell(ev)}</div>` : ""}
       <div class="hidden min-w-0 sm:block">${winnerChip(ev.winner)}</div>
       <div class="hidden text-[15px] text-muted sm:block">${ev.participants.length}</div>
       <div class="flex justify-end gap-1 sm:w-[150px]">
-        <a class="${btn.ghost} h-9" href="/e/${ev.id}">Show</a>
-        <button class="${btn.danger} h-9" data-delete="${ev.id}">Delete</button>
+        <a class="${btn.ghost} h-9" href="${show(ev)}">Show</a>
+        ${archived ? "" : `<button class="${btn.ghost} h-9 text-muted" data-archive="${ev.id}">Archive</button>`}
       </div>
     </div>`).join("");
+  return `<div class="tile overflow-hidden rounded-[20px] border border-ink/[0.08] bg-white">
+      <div class="${grid} border-b border-ink/[0.06] bg-field px-4 py-3.5 font-mono text-[11px] tracking-[0.12em] text-subtle uppercase sm:px-6">
+        <div>Event</div>${withTemplate ? `<div class="hidden sm:block">Template</div>` : ""}<div class="hidden sm:block">Winner</div><div class="hidden sm:block">Participants</div><div class="sm:w-[150px]"></div>
+      </div>
+      ${rows || `<div class="px-6 py-12 text-center text-[15px] text-muted">${archived ? "No archived events." : empty}</div>`}
+      ${pager(p, pageHref)}
+    </div>`;
+}
 
-  app.innerHTML = `
-    <div class="rise">
+// Archive buttons in a table; the list re-draws afterwards.
+function wireArchive() {
+  app.querySelectorAll("[data-archive]").forEach((b) => b.onclick = () => archive(b.dataset.archive));
+}
+
+// Archives (soft-deletes) an event, then calls `after` with the updated event.
+// One-way: there is no restore.
+async function archive(eventId, after = () => render()) {
+  if (!confirm("Archive this event? It leaves the history for good, but its link keeps working.")) return;
+  try {
+    const ev = await api("POST", `/events/${eventId}/archive`);
+    toast("Event archived");
+    after(ev);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// Switching tabs or pages and archiving re-draw a list page: animate only on arrival.
+function listShell(key, html) {
+  const arriving = !app.querySelector(`[data-list="${key}"]`);
+  app.innerHTML = `<div data-list="${key}" class="${arriving ? "rise" : ""}">${html}</div>`;
+}
+
+const pickLink = (attr, text) =>
+  `<a href="#" ${attr} class="font-semibold text-accent-dark transition hover:text-accent-darker">${text}</a>`;
+
+async function templateEventsPage(token, templateId, archived, page) {
+  const [t, p] = await Promise.all([
+    api("GET", `/templates/${templateId}`),
+    api("GET", `/templates/${templateId}/events?archived=${archived}&page=${page}`),
+  ]);
+  if (token !== renderToken) return;
+  const base = `/#/templates/${t.id}`;
+
+  listShell(t.id, `
       <a href="/#/" class="${backLink}">← Templates</a>
       <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div class="flex flex-col gap-3">
           ${pageTitle(esc(t.name))}
-          <div class="flex flex-wrap gap-1.5">${t.participants.map((p) =>
-            `<span class="rounded-full border border-ink/[0.08] bg-white px-[11px] py-[5px] text-[13px] text-body">${esc(p)}</span>`).join("")}</div>
+          <div class="flex flex-wrap gap-1.5">${t.participants.map((n) =>
+            `<span class="rounded-full border border-ink/[0.08] bg-white px-[11px] py-[5px] text-[13px] text-body">${esc(n)}</span>`).join("")}</div>
         </div>
         <div class="flex items-center gap-2">
           <button class="${btn.outline}" data-edit>Edit template</button>
           <button class="${btn.pickLg}" data-pick ${t.participants.length ? "" : "disabled"}>Pick new</button>
         </div>
       </div>
-      <div class="tile overflow-hidden rounded-[20px] border border-ink/[0.08] bg-white">
-        <div class="${eventGrid} border-b border-ink/[0.06] bg-field px-4 py-3.5 font-mono text-[11px] tracking-[0.12em] text-subtle uppercase sm:px-6">
-          <div>Event</div><div class="hidden sm:block">Winner</div><div class="hidden sm:block">Participants</div><div class="sm:w-[150px]"></div>
-        </div>
-        ${rows || `<div class="px-6 py-12 text-center text-[15px] text-muted">No events yet.
-          <a href="#" data-pick-link class="font-semibold text-accent-dark transition hover:text-accent-darker">Pick a winner</a></div>`}
-      </div>
-    </div>`;
+      ${tabs(archived, p, `${base}/events`, `${base}/archived`)}
+      ${eventTable(p, {
+        archived, withTemplate: false, from: "",
+        empty: `No events yet. ${pickLink("data-pick-link", "Pick a winner")}`,
+        pageHref: (n) => `${base}/${archived ? "archived" : "events"}?page=${n}`,
+      })}`);
 
   const doPick = (e) => { e?.preventDefault(); if (t.participants.length) pick(t.id, t.name); };
   app.querySelector("[data-pick]").onclick = doPick;
   app.querySelector("[data-pick-link]")?.addEventListener("click", doPick);
   app.querySelector("[data-edit]").onclick = () => openModal(t);
-  app.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => {
-    if (!confirm("Delete this event?")) return;
-    try { await api("DELETE", `/events/${b.dataset.delete}`); toast("Event deleted"); render(); }
-    catch (e) { toast(e.message, "error"); }
-  });
+  wireArchive();
+}
+
+async function allEventsPage(token, archived, page) {
+  const p = await api("GET", `/events?archived=${archived}&page=${page}`);
+  if (token !== renderToken) return;
+
+  listShell("all", `
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        ${pageTitle("All events")}
+        <button class="${btn.pickLg}" data-quick-page>Quick pick</button>
+      </div>
+      ${tabs(archived, p, "/#/all", "/#/all/archived")}
+      ${eventTable(p, {
+        archived, withTemplate: true, from: "all",
+        empty: `No events yet. ${pickLink("data-quick-link", "Make a quick pick")}`,
+        pageHref: (n) => `/#/all${archived ? "/archived" : ""}?page=${n}`,
+      })}`);
+
+  const quick = (e) => { e?.preventDefault(); openQuick(); };
+  app.querySelector("[data-quick-page]").onclick = quick;
+  app.querySelector("[data-quick-link]")?.addEventListener("click", quick);
+  wireArchive();
 }
 
 const ROW = 84; // px height of one reel row
@@ -419,13 +622,23 @@ async function eventPage(token, eventId) {
   // file name from the label or template name, e.g. "dr-18411.gif"
   const gifName = ((ev.label || ev.name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "event") + ".gif";
   const action = "inline-flex h-[42px] items-center rounded-[10px] px-3.5 text-sm text-body transition hover:bg-[#f0ece4]";
+  document.title = `${ev.label || ev.name} · whosnext`;
+  // back to where the owner came from: All events, or the template's events
+  const toTemplate = ev.template_name && new URLSearchParams(location.search).get("from") !== "all";
+  const back = toTemplate
+    ? `<a href="/#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.template_name)} events</a>`
+    : `<a href="/#/all" class="${backLink}">← All events</a>`;
+  if (ev.mine && !toTemplate) { nav = "all"; renderUserArea(); }
+  // pick again: the same template, or a quick pick with the same people (not for deleted templates)
+  const canPick = ev.mine && (!ev.template_id || ev.template_name);
 
   app.innerHTML = `
     <div class="rise mx-auto max-w-[640px]">
-      ${ev.mine ? `<a href="/#/templates/${ev.template_id}/events" class="${backLink}">← ${esc(ev.name)} events</a>` : ""}
+      ${ev.mine ? back : ""}
       <div class="card-frame result">
         <div class="card px-5 pt-9 pb-[34px] text-center sm:px-8">
-          <div class="font-mono text-[11px] tracking-[0.18em] text-accent-dark uppercase [overflow-wrap:anywhere]">${esc(ev.name)}</div>
+          <div data-archived-badge class="${ev.archived_at ? "" : "hidden"} mb-3"><span class="inline-flex items-center rounded-full bg-chip px-3 py-1 font-mono text-[11px] tracking-[0.12em] text-muted uppercase">Archived</span></div>
+          <div class="font-mono text-[11px] tracking-[0.18em] text-accent-dark uppercase [overflow-wrap:anywhere]">${esc(ev.template_id ? ev.name : "One-shot")}</div>
           <h1 class="mt-2.5 mb-7 text-[28px] leading-[1.1] font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:pretty] sm:text-[34px]">${esc(ev.label || ev.name)}</h1>
 
           <div class="relative overflow-hidden rounded-[18px] border border-ink/[0.08] bg-reel" style="height:${ROW * 3}px">
@@ -448,12 +661,22 @@ async function eventPage(token, eventId) {
         <button class="${action}" data-copy-link>Copy link</button>
         <a class="${action}" href="${gifUrl}" download="${esc(gifName)}">↓ GIF</a>
         <button class="${action}" data-copy-gif>Copy GIF link</button>
-        ${ev.mine ? `<button class="${btn.pickLg} ml-1.5 h-[42px]" data-pick>Pick new</button>` : ""}
+        ${ev.mine && !ev.archived_at ? `<button class="${action}" data-archive>Archive</button>` : ""}
+        ${canPick ? `<button class="${btn.pickLg} ml-1.5 h-[42px]" data-pick>Pick new</button>` : ""}
       </div>
       <p class="mt-3.5 text-center font-mono text-xs text-subtle">Randomed at ${esc(fmtDate(ev.randomed_at))}</p>
     </div>`;
 
-  if (ev.mine) app.querySelector("[data-pick]").onclick = () => pick(ev.template_id, ev.name);
+  if (ev.mine) {
+    const again = app.querySelector("[data-pick]");
+    if (again) again.onclick = () => ev.template_id ? pick(ev.template_id, ev.template_name) : openQuick(ev.participants);
+    const archiveBtn = app.querySelector("[data-archive]");
+    if (archiveBtn) archiveBtn.onclick = () => archive(ev.id, (updated) => {
+      ev.archived_at = updated.archived_at; // no re-render: that would replay the spin
+      archiveBtn.remove();
+      app.querySelector("[data-archived-badge]").classList.remove("hidden");
+    });
+  }
   app.querySelector("[data-replay]").onclick = () => spin(ev);
   const copy = async (url, done) => {
     try {
@@ -513,23 +736,30 @@ function spin(ev) {
 async function render() {
   const token = ++renderToken;
   const hash = location.hash || "#/";
-  document.body.classList.toggle("auth", hash === "#/login" && !me);
+  const [path, query] = hash.split("?");
+  const page = Math.max(1, parseInt(new URLSearchParams(query).get("page"), 10) || 1);
+  document.body.classList.toggle("auth", path === "#/login" && !me);
+  document.title = "whosnext";
+  const eventPath = !location.hash && location.pathname.match(/^\/e\/([^/]+)\/?$/);
+  nav = path.startsWith("#/all") || (eventPath && new URLSearchParams(location.search).get("from") === "all") ? "all" : "templates";
+  renderUserArea();
   let m;
   try {
     // /e/{id}: a shareable event link (public)
-    if (!location.hash && (m = location.pathname.match(/^\/e\/([^/]+)\/?$/))) return await eventPage(token, m[1]);
+    if (eventPath) return await eventPage(token, eventPath[1]);
     // old-style #/events/{id}: show it under its shareable URL
-    if ((m = hash.match(/^#\/events\/([^/]+)$/))) {
+    if ((m = path.match(/^#\/events\/([^/]+)$/))) {
       history.replaceState(null, "", `/e/${m[1]}`);
       return await eventPage(token, m[1]);
     }
-    if (hash === "#/login") return me ? go("#/") : loginPage();
+    if (path === "#/login") return me ? go("#/") : loginPage();
     if (!me) {
       sessionStorage.setItem("afterLogin", hash);
       go("#/login");
       return;
     }
-    if ((m = hash.match(/^#\/templates\/([^/]+)\/events$/))) await templateEventsPage(token, m[1]);
+    if ((m = path.match(/^#\/templates\/([^/]+)\/(events|archived)$/))) await templateEventsPage(token, m[1], m[2] === "archived", page);
+    else if ((m = path.match(/^#\/all(\/archived)?$/))) await allEventsPage(token, !!m[1], page);
     else await templatesPage(token);
   } catch (e) {
     if (token !== renderToken) return;
@@ -538,6 +768,16 @@ async function render() {
       <p class="font-semibold text-bad">${esc(e.message)}</p>
       <a href="/#/" class="mt-3 inline-block text-sm font-semibold text-accent-dark hover:text-accent-darker">Back to templates</a></div>`;
   }
+}
+
+// Logo: the dot pulses while hovered and finishes the running cycle after the mouse leaves.
+{
+  const logo = document.querySelector(".logo");
+  const dot = logo.querySelector(".logo-dot");
+  let hover = false;
+  logo.addEventListener("mouseenter", () => { hover = true; dot.classList.add("pulsing"); });
+  logo.addEventListener("mouseleave", () => { hover = false; });
+  dot.addEventListener("animationiteration", () => { if (!hover) dot.classList.remove("pulsing"); });
 }
 
 window.addEventListener("hashchange", render);

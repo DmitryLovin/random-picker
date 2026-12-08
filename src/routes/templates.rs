@@ -101,7 +101,7 @@ pub async fn update(
     Ok(Json(row.into()))
 }
 
-/// Deletes the template and all of its events.
+/// Deletes the template. Its events stay (they show as "Deleted template").
 pub async fn remove(
     State(pool): State<PgPool>,
     user: CurrentUser,

@@ -106,7 +106,7 @@ async fn event_page(
         n => format!("{n} participants"),
     };
     let description = if ev.label.is_some() {
-        format!("Winner: {} · {} · {people}", ev.winner, ev.name)
+        format!("Winner: {} · {} · {people}", ev.winner, ev.kicker())
     } else {
         format!("Winner: {} · {people}", ev.winner)
     };
@@ -201,8 +201,9 @@ fn api(state: AppState) -> Router {
             get(events::list_for_template).post(events::run),
         )
         // events (GET /events/{id} is public)
-        .route("/events", get(events::list))
-        .route("/events/{id}", get(events::get).delete(events::remove))
+        .route("/events", get(events::list).post(events::quick))
+        .route("/events/{id}", get(events::get))
+        .route("/events/{id}/archive", post(events::archive))
         .route("/events/{id}/spin.gif", get(events::spin_gif)) // public
         .route("/events/{id}/card.png", get(events::card_png)) // public
         .layer(middleware::from_fn_with_state(

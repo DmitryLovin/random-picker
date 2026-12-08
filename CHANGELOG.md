@@ -6,6 +6,36 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- Archived events: events are archived instead of deleted. Archiving is one-way. Archived
+  events leave the lists but still open by their link, where they show an "Archived" badge.
+- Active / Archived tabs with counts on a template's events page and on All events.
+- Quick pick: a one-shot spin from a list of names, no template (header button, All events).
+  Its event page says "One-shot", and "Pick new" reopens Quick pick with the same people.
+- All events page (`#/all`): every event with its template, a "One-shot" tag or
+  "Deleted template".
+- Pagination on both event lists (10 per page), kept in the URL (`?page=N`).
+- Participant chips in the template and Quick pick dialogs: Enter, a comma or a paste adds,
+  Backspace or × removes.
+- Header: Templates, All events and Quick pick, with the current page in bold. The logo dot
+  pulses on hover.
+- API: `POST /api/events` (quick pick), `POST /api/events/{id}/archive`; events carry
+  `archived_at` and `template_name`; `?archived=` and `?page=` on the event lists.
+
+### Changed
+- Deleting a template keeps its events; they show as "Deleted template" in All events.
+- **Breaking:** both event lists return a page object
+  (`{"events", "total", "active", "archived", "page", "page_size"}`) instead of an array.
+- `template_id` of an event can be `null` (quick picks).
+- The event page's back link goes to All events or to the template's events, depending on where
+  you came from. The sign-up page's title is "whosnext — Create account".
+- The schema has no foreign keys any more; events carry their owner (`user_id`).
+
+### Removed
+- `DELETE /api/events/{id}`: events can't be deleted any more, only archived.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added
@@ -68,7 +98,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Cookie sessions valid for 7 days, stored as SHA-256 hashes, expired ones cleaned up hourly.
 - Database migrations run on startup.
 
-[Unreleased]: https://github.com/DmitryLovin/random-picker/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/DmitryLovin/random-picker/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/DmitryLovin/random-picker/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DmitryLovin/random-picker/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/DmitryLovin/random-picker/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/DmitryLovin/random-picker/compare/v1.1.0...v1.2.0

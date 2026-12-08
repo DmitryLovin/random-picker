@@ -72,6 +72,8 @@
       mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
     }
     input::placeholder, textarea::placeholder { color: #a8a29a; }
+    /* Tailwind's reset gives buttons the default arrow; clickable ones get the hand */
+    button:not(:disabled) { cursor: pointer; }
 
     /* card with a thin gradient border */
     .card-frame {
@@ -85,8 +87,7 @@
     .card-frame.result { border-radius: 26px; background: linear-gradient(160deg, rgba(232, 145, 44, 0.5), rgba(27, 26, 23, 0.06) 40%, rgba(120, 110, 255, 0.22)); }
     .card-frame.result > .card { border-radius: 25px; box-shadow: 0 30px 70px rgba(80, 60, 30, 0.10); }
 
-    .tile { box-shadow: 0 14px 40px rgba(80, 60, 30, 0.06); transition: box-shadow .2s, transform .2s; }
-    .tile-hover:hover { box-shadow: 0 20px 50px rgba(80, 60, 30, 0.10); transform: translateY(-2px); }
+    .tile { box-shadow: 0 14px 40px rgba(80, 60, 30, 0.06); }
 
     @keyframes rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
     .rise { animation: rise .4s ease both; }
@@ -119,15 +120,34 @@
     .pointer-r { right: 0; border-right: 12px solid #e8912c; }
     .winner-block { opacity: 0; transform: translateY(10px); transition: opacity .4s, transform .5s cubic-bezier(.3, 1.5, .5, 1); }
     .winner-block.landed { opacity: 1; transform: none; }
+
+    /* logo: the dot pulses on hover and finishes its cycle after the mouse leaves */
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(232, 145, 44, 0.55); transform: scale(1); }
+      50% { transform: scale(1.06); }
+      80% { box-shadow: 0 0 0 6px rgba(232, 145, 44, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(232, 145, 44, 0); transform: scale(1); }
+    }
+    .logo-halo { box-shadow: 0 0 0 4px rgba(232, 145, 44, 0.18); transition: box-shadow .6s ease; }
+    .logo:hover .logo-halo { box-shadow: 0 0 0 4px rgba(232, 145, 44, 0); }
+    .logo-dot.pulsing { animation: pulse 2.2s ease-out infinite; }
+
+    /* participant chips */
+    @keyframes chip-pop { from { opacity: 0; transform: scale(.9) } to { opacity: 1; transform: none } }
+    .chip { animation: chip-pop .18s ease both; }
+    .chip-box:focus-within { border-color: #e8912c; box-shadow: 0 0 0 4px rgba(232, 145, 44, 0.15); background: #fff; }
   </style>
 </head>
 <body class="min-h-screen font-sans text-ink">
   <header class="relative mx-auto flex w-full max-w-[1100px] flex-wrap items-center justify-between gap-4 px-5 py-[22px] sm:px-7">
-    <a href="/#/" class="flex items-center gap-2">
-      <span class="h-2.5 w-2.5 rounded-full bg-accent shadow-[0_0_0_4px_rgba(232,145,44,0.18)]"></span>
+    <a href="/#/" class="logo flex items-center gap-2">
+      <span class="relative h-2.5 w-2.5">
+        <span class="logo-halo absolute inset-0 rounded-full bg-accent"></span>
+        <span class="logo-dot absolute inset-0 rounded-full bg-accent"></span>
+      </span>
       <span class="text-[21px] font-extrabold tracking-[-0.035em]">whosnext</span>
     </a>
-    <nav id="user-area" class="flex flex-wrap items-center gap-5 text-sm"></nav>
+    <nav id="user-area" class="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-sm sm:gap-5"></nav>
   </header>
 
   <main id="app" class="relative mx-auto w-full max-w-[1100px] px-5 pt-9 pb-[100px] sm:px-7"></main>
@@ -141,8 +161,9 @@
       <h2 id="modal-title" class="mb-6 text-[26px] font-extrabold tracking-[-0.03em]">New template</h2>
       <label class="mb-2 block text-[13px] font-medium text-muted" for="f-name">Name</label>
       <input id="f-name" required class="h-[50px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="Friday spin">
-      <label class="mt-5 mb-2 block text-[13px] font-medium text-muted" for="f-participants">Participants <span class="text-faint">(one per line)</span></label>
-      <textarea id="f-participants" class="h-[180px] w-full resize-y rounded-xl border border-line bg-field px-4 py-3.5 font-mono text-sm leading-[1.7] text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="@Alice Smith&#10;@Bob Jones&#10;@Carol White"></textarea>
+      <label class="mt-5 mb-2 block text-[13px] font-medium text-muted">Participants</label>
+      <div id="f-participants" class="chip-box flex max-h-[220px] min-h-[52px] cursor-text flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border border-line bg-field p-[9px] transition"></div>
+      <div class="mt-2 flex justify-between text-xs text-faint"><span>Enter or comma to add · Backspace to remove</span><span data-chip-count class="font-mono"></span></div>
       <p id="modal-error" class="mt-3 hidden text-sm text-bad"></p>
       <div class="mt-[26px] flex justify-end gap-2">
         <button type="button" data-close class="h-[46px] rounded-xl px-[18px] text-[15px] text-body transition hover:bg-chip">Cancel</button>
@@ -159,6 +180,24 @@
       <label class="mb-2 block text-[13px] font-medium text-muted" for="p-label">Label <span class="text-faint">(optional)</span></label>
       <input id="p-label" maxlength="200" autocomplete="off" class="h-[50px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="e.g. Who brings cake on Friday">
       <p id="pick-error" class="mt-3 hidden text-sm text-bad"></p>
+      <div class="mt-[26px] flex justify-end gap-2">
+        <button type="button" data-close class="h-[46px] rounded-xl px-[18px] text-[15px] text-body transition hover:bg-chip">Cancel</button>
+        <button type="submit" class="h-[46px] rounded-xl bg-accent px-7 text-[15px] font-bold text-ink transition hover:bg-accent-light disabled:opacity-50">Spin</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Quick pick modal: one-shot, no template -->
+  <div id="quick-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-ink/30 p-5 backdrop-blur-[6px]">
+    <form id="quick-form" class="pop w-full max-w-[480px] rounded-[22px] bg-white p-8 shadow-[0_40px_90px_rgba(27,26,23,0.25)]">
+      <h2 class="text-[26px] font-extrabold tracking-[-0.03em]">Quick pick</h2>
+      <p class="mt-1.5 mb-6 text-sm text-subtle">One-shot, no template</p>
+      <label class="mb-2 block text-[13px] font-medium text-muted" for="q-label">Label <span class="text-faint">(optional)</span></label>
+      <input id="q-label" maxlength="200" autocomplete="off" class="h-[50px] w-full rounded-xl border border-line bg-field px-4 text-base text-ink outline-none transition focus:border-accent focus:bg-white focus:ring-4 focus:ring-accent/15" placeholder="e.g. Who orders lunch">
+      <label class="mt-5 mb-2 block text-[13px] font-medium text-muted">Participants</label>
+      <div id="q-participants" class="chip-box flex max-h-[200px] min-h-[52px] cursor-text flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border border-line bg-field p-[9px] transition"></div>
+      <div class="mt-2 flex justify-between text-xs text-faint"><span>Enter or comma to add · Backspace to remove</span><span data-chip-count class="font-mono"></span></div>
+      <p id="quick-error" class="mt-3 hidden text-sm text-bad"></p>
       <div class="mt-[26px] flex justify-end gap-2">
         <button type="button" data-close class="h-[46px] rounded-xl px-[18px] text-[15px] text-body transition hover:bg-chip">Cancel</button>
         <button type="submit" class="h-[46px] rounded-xl bg-accent px-7 text-[15px] font-bold text-ink transition hover:bg-accent-light disabled:opacity-50">Spin</button>

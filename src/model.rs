@@ -32,27 +32,49 @@ impl From<TemplateRow> for Template {
     }
 }
 
-/// One run of a template, with a copy of what the template held at that moment.
+/// One run of a template, with a copy of what the template held at that moment,
+/// or a quick pick (no template).
 #[derive(Debug, Serialize)]
 pub struct Event {
     pub id: Uuid,
-    pub template_id: Uuid,
+    /// `null` for a quick pick. Kept when the template is deleted.
+    pub template_id: Option<Uuid>,
+    /// The template's current name; `null` for a quick pick or a deleted template.
+    pub template_name: Option<String>,
+    /// The template name when the event was run ("Quick pick" for quick picks).
     pub name: String,
     pub label: Option<String>,
     pub randomed_at: DateTime<Utc>,
     pub participants: BTreeSet<String>,
     pub winner: String,
+    /// Set when the event was archived (the soft delete); `null` while active.
+    pub archived_at: Option<DateTime<Utc>>,
 }
 
 #[derive(sqlx::FromRow)]
 pub struct EventRow {
     pub id: Uuid,
-    pub template_id: Uuid,
+    pub template_id: Option<Uuid>,
+    /// From a `LEFT JOIN templates`; absent in queries without the join.
+    #[sqlx(default)]
+    pub template_name: Option<String>,
     pub name: String,
     pub label: Option<String>,
     pub randomed_at: DateTime<Utc>,
     pub participants: Vec<String>,
     pub winner: String,
+    pub archived_at: Option<DateTime<Utc>>,
+}
+
+impl EventRow {
+    /// The small line above the title: the template name, or "One-shot".
+    pub fn kicker(&self) -> &str {
+        if self.template_id.is_some() {
+            &self.name
+        } else {
+            "One-shot"
+        }
+    }
 }
 
 impl From<EventRow> for Event {
@@ -60,11 +82,13 @@ impl From<EventRow> for Event {
         Event {
             id: r.id,
             template_id: r.template_id,
+            template_name: r.template_name,
             name: r.name,
             label: r.label,
             randomed_at: r.randomed_at,
             participants: r.participants.into_iter().collect(),
             winner: r.winner,
+            archived_at: r.archived_at,
         }
     }
 }
@@ -91,6 +115,19 @@ pub struct RunEvent {
 
 pub const LABEL_MAX_CHARS: usize = 200;
 
+/// Body of `POST /events`: a one-shot pick without a template.
+#[derive(Debug, Deserialize)]
+pub struct QuickPick {
+    pub label: Option<String>,
+    pub participants: BTreeSet<String>,
+}
+
+/// Name stored on quick-pick events.
+pub const QUICK_PICK_NAME: &str = "Quick pick";
+
+/// Events per page in the lists.
+pub const PAGE_SIZE: i64 = 10;
+
 #[derive(Debug, Deserialize)]
 pub struct AddParticipant {
     pub name: String,
@@ -103,6 +140,31 @@ pub struct EventQuery {
     pub participant: Option<String>,
     /// Only events this participant won.
     pub winner: Option<String>,
+    /// `true`: only archived events; otherwise only active ones.
+    #[serde(default)]
+    pub archived: bool,
+    /// 1-based page of `PAGE_SIZE` events.
+    pub page: Option<i64>,
+}
+
+/// `?archived=&page=` on a template's history.
+#[derive(Debug, Default, Deserialize)]
+pub struct PageQuery {
+    #[serde(default)]
+    pub archived: bool,
+    pub page: Option<i64>,
+}
+
+/// One page of a list, with the counts the Active / Archived tabs show.
+#[derive(Debug, Serialize)]
+pub struct EventPage {
+    pub events: Vec<Event>,
+    /// Events in the shown tab (all pages).
+    pub total: i64,
+    pub active: i64,
+    pub archived: i64,
+    pub page: i64,
+    pub page_size: i64,
 }
 
 /// Trims names, drops empty ones; the set removes duplicates and sorts.
